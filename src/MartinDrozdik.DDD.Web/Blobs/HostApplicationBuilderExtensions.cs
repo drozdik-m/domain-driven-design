@@ -78,7 +78,7 @@ public static class HostApplicationBuilderExtensions
         // The registry, options and storage exist once per application, so a second call would be silently dropped
         if (builder.Services.Any(descriptor => descriptor.ServiceType == typeof(BlobContainerRegistry)))
         {
-            throw new BlobException($"Blob storage is already added, so it cannot be added over {typeof(TDbContext).GetReadableName()} too. Call AddBlobs once, registering every container in that call.");
+            throw new BlobException($"Blob storage is already added, so it cannot be added over {typeof(TDbContext).GetReadableName()} too. Call {nameof(AddBlobs)} once, registering every container in that call.");
         }
 
         // Build the registry
@@ -182,12 +182,12 @@ public static class HostApplicationBuilderExtensions
 
         if (!OutboxRegistry<TDbContext>.TryFind(services, out var outbox))
         {
-            throw new BlobException($"Blob storage over {contextName} requires the outbox of {contextName}, which delivers every removal of content. Call AddOutbox<{contextName}>(..., config => config.WithBlobs()) before AddBlobs<{contextName}>.");
+            throw new BlobException($"Blob storage over {contextName} requires the outbox of {contextName}, which delivers every removal of content. Call {nameof(Web.Outbox.HostApplicationBuilderExtensions.AddOutbox)}<{contextName}>(..., config => config.{nameof(Outbox.OutboxConfigExtensions.WithBlobs)}()) before {nameof(AddBlobs)}<{contextName}>.");
         }
 
         if (!outbox.TryGet(DeleteBlobMessage.MessageType, out var registration) || registration.MessageClrType != typeof(DeleteBlobMessage))
         {
-            throw new BlobException($"The outbox of {contextName} does not deliver {nameof(DeleteBlobMessage)}, which every removal of blob content rides on. Add WithBlobs() to the configuration of AddOutbox<{contextName}>.");
+            throw new BlobException($"The outbox of {contextName} does not deliver {nameof(DeleteBlobMessage)}, which every removal of blob content rides on. Add {nameof(Outbox.OutboxConfigExtensions.WithBlobs)}() to the configuration of {nameof(Web.Outbox.HostApplicationBuilderExtensions.AddOutbox)}<{contextName}>.");
         }
     }
 }

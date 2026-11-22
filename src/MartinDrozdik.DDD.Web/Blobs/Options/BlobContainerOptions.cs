@@ -25,7 +25,8 @@ public sealed class BlobContainerOptions
     /// Gets or sets the media types that may be stored, or null to accept any.
     /// </summary>
     /// <remarks>
-    /// Compared against the type the caller supplied.
+    /// Compared against the type the caller supplied, as its <see cref="MediaType.Value"/>: lowercase and without parameters.
+    /// An entry in another form, such as <c>image/PNG</c> or <c>text/plain; charset=utf-8</c>, fails the application at startup, because it could never match.
     /// The library never inspects content to guess what it is; <see cref="ContentSignatures"/> checks that the content matches the declared type.
     /// </remarks>
     public IReadOnlySet<string>? AllowedContentTypes { get; set; }

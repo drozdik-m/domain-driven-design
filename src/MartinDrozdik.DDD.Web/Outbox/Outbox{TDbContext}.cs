@@ -143,13 +143,13 @@ internal sealed class Outbox<TDbContext>(
         var messageType = TMessage.MessageType;
         if (!registry.TryGet(messageType, out var registration))
         {
-            throw new OutboxException($"Outbox message type '{messageType}' is not registered with the outbox of {s_outboxName}. Register it with WithMessage<{typeof(TMessage).GetReadableName()}, ...>() when calling AddOutbox<{s_outboxName}>.");
+            throw new OutboxException($"Outbox message type '{messageType}' is not registered with the outbox of {s_outboxName}. Register it with {nameof(OutboxConfig.WithMessage)}<{typeof(TMessage).GetReadableName()}, ...>() when calling {nameof(HostApplicationBuilderExtensions.AddOutbox)}<{s_outboxName}>.");
         }
 
         // Validate the actual payload type against the registered type
         if (registration.MessageClrType != typeof(TMessage))
         {
-            throw new OutboxException($"Outbox message type '{messageType}' is registered with the outbox of {s_outboxName} by {registration.MessageClrType.GetReadableName()}, not by {typeof(TMessage).GetReadableName()}. Give {typeof(TMessage).GetReadableName()} a key of its own and register it with WithMessage<{typeof(TMessage).GetReadableName()}, ...>().");
+            throw new OutboxException($"Outbox message type '{messageType}' is registered with the outbox of {s_outboxName} by {registration.MessageClrType.GetReadableName()}, not by {typeof(TMessage).GetReadableName()}. Give {typeof(TMessage).GetReadableName()} a key of its own and register it with {nameof(OutboxConfig.WithMessage)}<{typeof(TMessage).GetReadableName()}, ...>().");
         }
 
         var payload = SerializeMessage(message, messageType);

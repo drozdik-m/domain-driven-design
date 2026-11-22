@@ -162,6 +162,47 @@ public class BlobRegistrationTests
         Assert.Contains("'avatars'", failure, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("image/PNG")]
+    [InlineData("text/plain; charset=utf-8")]
+    [InlineData(" image/png")]
+    [InlineData("png")]
+    [InlineData("")]
+    public async Task An_allowed_content_type_that_could_never_match_fails_the_application_at_startup(string contentType)
+    {
+        // Arrange
+        var builder = CreateBuilder();
+        builder.AddOutbox<CatalogueDbContext>(config => config.WithBlobs());
+        builder.AddBlobs<CatalogueDbContext>(blobs => blobs
+            .WithContainer(s_invoices, options => options.AllowedContentTypes = new HashSet<string>(StringComparer.Ordinal) { "application/pdf", contentType }));
+        using var host = builder.Build();
+
+        // Act
+        // Assert
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+        var failure = Assert.Single(exception.Failures);
+        Assert.Contains($"allowed content type '{contentType}'", failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Allowed_content_types_written_the_way_a_blob_records_them_start_the_application()
+    {
+        // Arrange
+        var builder = CreateBuilder();
+        builder.AddOutbox<CatalogueDbContext>(config => config.WithBlobs());
+        builder.AddBlobs<CatalogueDbContext>(blobs => blobs
+            .WithContainer(s_invoices, options => options.AllowedContentTypes = new HashSet<string>(StringComparer.Ordinal) { "application/pdf", "image/svg+xml", "application/vnd.ms-excel" }));
+        using var host = builder.Build();
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => host.StartAsync(TestContext.Current.CancellationToken));
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(exception);
+    }
+
     [Fact]
     public void Registering_a_container_twice_fails()
     {

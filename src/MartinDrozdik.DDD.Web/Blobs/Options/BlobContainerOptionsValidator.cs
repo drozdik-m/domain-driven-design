@@ -1,4 +1,5 @@
 using FluentValidation;
+using MartinDrozdik.DDD.Blobs;
 
 namespace MartinDrozdik.DDD.Web.Blobs.Options;
 
@@ -31,9 +32,22 @@ internal sealed class BlobContainerOptionsValidator : AbstractValidator<BlobCont
             .When(x => x.AllowedExtensions is not null)
             .WithMessage("An allowed extension is written in lowercase, the way a blob records it.");
 
+        RuleForEach(x => x.AllowedContentTypes)
+            .Must(IsNormalizedMediaType)
+            .When(x => x.AllowedContentTypes is not null)
+            .WithMessage((_, contentType) => $"The allowed content type '{contentType}' is not written the way a blob records it: a valid media type in lowercase, without parameters such as '; charset=utf-8'.");
+
         RuleForEach(x => x.ContentSignatures)
             .NotNull()
             .When(x => x.ContentSignatures is not null)
             .WithMessage("A content signature must not be null.");
     }
+
+    /// <summary>
+    /// Decides whether an allowed content type can ever match, as it is compared with <see cref="MediaType.Value"/>.
+    /// </summary>
+    /// <param name="contentType">The configured content type.</param>
+    /// <returns>True when it is a valid media type already in the form <see cref="MediaType.Create"/> produces.</returns>
+    private static bool IsNormalizedMediaType(string contentType)
+        => MediaType.Create(contentType) is { IsSuccess: true } mediaType && mediaType.Value.Value == contentType;
 }

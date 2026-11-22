@@ -63,6 +63,19 @@ public sealed class OutboxRegistry<TDbContext>
     }
 
     /// <summary>
+    /// Finds the registration of a message type that has to be registered.
+    /// </summary>
+    /// <param name="messageType">The message type to look for.</param>
+    /// <returns>The registration of the message type.</returns>
+    /// <exception cref="InvalidOperationException">The type is not registered with this outbox.</exception>
+    public OutboxRegistration Get(OutboxMessageType messageType)
+    {
+        return TryGet(messageType, out var registration)
+            ? registration
+            : throw new InvalidOperationException($"Outbox message type '{messageType}' is not registered with the outbox of {s_outboxName}.");
+    }
+
+    /// <summary>
     /// Finds the registry of the outbox over <typeparamref name="TDbContext"/> while the container is still being built.
     /// </summary>
     /// <param name="services">The services the outbox may have been added to.</param>

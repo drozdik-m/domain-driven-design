@@ -102,11 +102,9 @@ internal sealed class OutboxProcessor<TDbContext>(
                 break;
             }
 
-            // Never claim what this instance cannot deliver
-            if (!registry.TryGet(message.MessageType, out var registration))
-            {
-                continue;
-            }
+            // ReserveAsync reserves only registered types, and the registry is fixed at startup
+            // A miss is a bug: it throws
+            var registration = registry.Get(message.MessageType);
 
             // An earlier message of the batch may have outlasted the reservation, then this one belongs to whoever reserves it next
             var now = timeProvider.GetUtcNow().UtcDateTime;

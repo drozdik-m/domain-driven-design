@@ -205,6 +205,25 @@ public class OutboxRegistrationTests
     }
 
     [Fact]
+    public void Getting_a_message_type_the_registry_does_not_know_throws_naming_it_and_the_outbox()
+    {
+        // Arrange
+        var builder = CreateBuilder();
+        builder.AddOutbox<RegistrationDbContext>(config => config.WithMessage<FirstMessage, FirstMessageHandler>());
+        using var host = builder.Build();
+        var registry = host.Services.GetRequiredService<OutboxRegistry<RegistrationDbContext>>();
+
+        // Act
+        var exception = Record.Exception(() => registry.Get("registration.unknown.v1"));
+
+        // Assert
+        var invalid = Assert.IsType<InvalidOperationException>(exception);
+        Assert.Contains("registration.unknown.v1", invalid.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(RegistrationDbContext), invalid.Message, StringComparison.Ordinal);
+        Assert.Same(registry.Registrations.Single(), registry.Get("registration.first.v1"));
+    }
+
+    [Fact]
     public void The_engine_registers_without_any_background_loop()
     {
         // Arrange

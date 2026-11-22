@@ -99,7 +99,7 @@ public static class HostApplicationBuilderExtensions
         if (OutboxRegistry<TDbContext>.TryFind(builder.Services, out _))
         {
             var contextName = OutboxName.Of<TDbContext>();
-            throw new OutboxException($"The outbox of {contextName} is already added. Call AddOutbox<{contextName}> once, registering every message type of that context in that call.");
+            throw new OutboxException($"The outbox of {contextName} is already added. Call {nameof(AddOutbox)}<{contextName}> once, registering every message type of that context in that call.");
         }
 
         builder.Services.AddOptions<OutboxOptions<TDbContext>>()
@@ -170,7 +170,7 @@ public static class HostApplicationBuilderExtensions
         if (!OutboxRegistry<TDbContext>.TryFind(builder.Services, out _))
         {
             var contextName = OutboxName.Of<TDbContext>();
-            throw new OutboxException($"The outbox of {contextName} has not been added, so there is nothing for its dispatch task to deliver. Call AddOutbox<{contextName}> before AddOutboxDispatchRecurringTask<{contextName}>.");
+            throw new OutboxException($"The outbox of {contextName} has not been added, so there is nothing for its dispatch task to deliver. Call {nameof(AddOutbox)}<{contextName}> before {nameof(AddOutboxDispatchRecurringTask)}<{contextName}>.");
         }
 
         return builder.AddRecurringTask(configure);
@@ -210,12 +210,12 @@ public static class HostApplicationBuilderExtensions
         var contextName = OutboxName.Of<TDbContext>();
         if (!OutboxRegistry<TDbContext>.TryFind(builder.Services, out _))
         {
-            throw new OutboxException($"The outbox of {contextName} has not been added, so there is nothing for its retention to delete. Call AddOutbox<{contextName}> before AddOutboxRetention<{contextName}>.");
+            throw new OutboxException($"The outbox of {contextName} has not been added, so there is nothing for its retention to delete. Call {nameof(AddOutbox)}<{contextName}> before {nameof(AddOutboxRetention)}<{contextName}>.");
         }
 
         if (IsRetentionAdded<TDbContext>(builder.Services))
         {
-            throw new OutboxException($"The retention of the outbox of {contextName} is already added. Call AddOutboxRetention<{contextName}> once.");
+            throw new OutboxException($"The retention of the outbox of {contextName} is already added. Call {nameof(AddOutboxRetention)}<{contextName}> once.");
         }
 
         builder.Services.AddOptions<OutboxRetentionOptions<TDbContext>>()
@@ -270,7 +270,7 @@ public static class HostApplicationBuilderExtensions
         if (!IsRetentionAdded<TDbContext>(builder.Services))
         {
             var contextName = OutboxName.Of<TDbContext>();
-            throw new OutboxException($"The retention of the outbox of {contextName} has not been added, so its task would have nothing to run. Call AddOutboxRetention<{contextName}> before AddOutboxRetentionRecurringTask<{contextName}>.");
+            throw new OutboxException($"The retention of the outbox of {contextName} has not been added, so its task would have nothing to run. Call {nameof(AddOutboxRetention)}<{contextName}> before {nameof(AddOutboxRetentionRecurringTask)}<{contextName}>.");
         }
 
         return builder.AddRecurringTask(configure);

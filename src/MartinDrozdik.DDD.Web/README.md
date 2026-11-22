@@ -681,18 +681,32 @@ The signatures are a white-list. Everything is checked in `AddOnSaveAsync()` dur
 Storing a file requires two steps:
 
 ```csharp
+var contentType = MediaType.Create(file.ContentType);
+if (contentType.IsFailure)
+{
+    throw contentType.Error.ToValidationException();
+}
+
 // Step 1: plan to remove the file later (prevent orphaned files, stopped on success)
 var upload = blobStorage.PrepareUpload(context, new BlobUploadRequest
 {
     Container = "invoice-scans",
     Content = file.OpenReadStream(),
     OriginalFileName = file.FileName,
-    ContentType = file.ContentType,
+    ContentType = contentType.Value,
 });
+if (upload.IsFailure)
+{
+    throw upload.Error.ToValidationException(); // a type or extension the container does not allow
+}
 await context.SaveChangesAsync(cancellationToken);
 
 // Step 2: write the file and cancel the planned removal
 var result = await blobStorage.AddOnSaveAsync(context, upload.Value, cancellationToken);
+if (result.IsFailure)
+{
+    throw result.Error.ToValidationException(); // too large, or content bytes did not match the mime type
+}
 invoice.AttachScan(result.Value.Id);
 await context.SaveChangesAsync(cancellationToken); // the row and the aggregate, both or neither
 ```
