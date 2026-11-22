@@ -57,7 +57,7 @@ public static class BlobContentCopier
             // Check if the content matches any of the signatures, if any were specified
             if (signatures?.Any(s => s.Matches(buffer.AsSpan(0, read))) == false)
             {
-                throw BlobContentMismatchException.ForSignatures(signatures);
+                throw BlobContentMismatchException.ForSignatures(signatures, buffer.AsSpan(0, read));
             }
 
             while (read > 0)

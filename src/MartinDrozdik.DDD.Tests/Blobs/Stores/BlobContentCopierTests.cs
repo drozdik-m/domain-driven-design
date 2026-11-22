@@ -218,6 +218,39 @@ public class BlobContentCopierTests
     }
 
     [Fact]
+    public async Task CopyAsync_keeps_only_the_first_bytes_of_refused_content_and_leaves_them_out_of_the_message()
+    {
+        // Arrange
+        var content = WithHeader("<html>", MultiBufferSize);
+        using var source = new MemoryStream(content);
+        using var destination = new MemoryStream();
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BlobContentMismatchException>(
+            () => CopyAsync(source, destination, new BlobWriteOptions(ContentSignatures: [s_pdf])));
+
+        // Assert
+        Assert.Equal(content.AsSpan(0, BlobContentMismatchException.HeaderLength), exception.Header.Span);
+        Assert.DoesNotContain("<html>", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CopyAsync_keeps_all_bytes_of_refused_content_shorter_than_the_header()
+    {
+        // Arrange
+        var content = Encoding.ASCII.GetBytes("%PDF");
+        using var source = new MemoryStream(content);
+        using var destination = new MemoryStream();
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BlobContentMismatchException>(
+            () => CopyAsync(source, destination, new BlobWriteOptions(ContentSignatures: [s_pdf])));
+
+        // Assert
+        Assert.Equal(content, exception.Header.ToArray());
+    }
+
+    [Fact]
     public async Task CopyAsync_throws_for_content_shorter_than_the_signature()
     {
         // Arrange

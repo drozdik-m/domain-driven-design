@@ -96,8 +96,11 @@ internal sealed class BlobStorage<TDbContext>(
         {
             return Result.Failure<Blob, Error>(BlobErrors.TooLarge(exception.MaxSize ?? options.MaxSize ?? 0));
         }
-        catch (BlobContentMismatchException)
+        catch (BlobContentMismatchException exception)
         {
+            // Hexadecimal for safety
+            var extension = BlobName.FromFileName(request.OriginalFileName).Extension;
+            BlobLogging.LogContentMismatch(logger, key.Path, request.ContentType.Value, extension, Convert.ToHexString(exception.Header.Span));
             return Result.Failure<Blob, Error>(BlobErrors.ContentMismatch(request.ContentType));
         }
 

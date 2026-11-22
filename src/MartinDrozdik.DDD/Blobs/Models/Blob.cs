@@ -89,7 +89,7 @@ public class Blob
     /// <b>Never used to build a path.</b>
     /// </summary>
     /// <remarks>
-    /// Kept only so a download can be offered under the name the person recognises.
+    /// Kept as a record. Offer <see cref="Name"/> as the download name (safe, sanitized, white-listed).
     /// </remarks>
     public string OriginalFileName { get; private set; } = string.Empty;
 

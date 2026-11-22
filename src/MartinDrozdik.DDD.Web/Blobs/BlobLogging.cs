@@ -25,6 +25,9 @@ internal static partial class BlobLogging
     [LoggerMessage(Level = LogLevel.Warning, Message = "Blob storage is behind on sweeping: {MaxSweepPasses} passes of {SweepBatchSize} blobs did not clear the expired backlog. The next sweep continues.")]
     internal static partial void LogSweepBehind(ILogger logger, int maxSweepPasses, int sweepBatchSize);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Blob storage refused the upload to {BlobKey}: declared as {ContentType} with extension {Extension}, but it starts with {Header} (hex).")]
+    internal static partial void LogContentMismatch(ILogger logger, string blobKey, string contentType, string? extension, string header);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Blob storage abandoned a partial write of {BlobKey} and cleaned up after it.")]
     internal static partial void LogWriteAbandoned(ILogger logger, Exception exception, string blobKey);
 }

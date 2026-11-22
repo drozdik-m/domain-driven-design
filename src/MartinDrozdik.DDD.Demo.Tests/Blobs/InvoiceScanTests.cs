@@ -38,8 +38,8 @@ public class InvoiceScanTests
         Assert.Equal(HttpStatusCode.OK, download.StatusCode);
         Assert.Equal("the scan", await download.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
-        // Offered under the name it arrived with, not the sanitized one it is stored under
-        Assert.Equal("Faktura 2026 (final).pdf", download.Content.Headers.ContentDisposition?.FileNameStar);
+        // Offered under the sanitized name, whose extension is the one the allow-list checked
+        Assert.Equal("Faktura-2026-(final).pdf", download.Content.Headers.ContentDisposition?.FileNameStar);
         Assert.NotNull(download.Headers.ETag);
         Assert.NotEqual(Guid.Empty, scanId);
     }

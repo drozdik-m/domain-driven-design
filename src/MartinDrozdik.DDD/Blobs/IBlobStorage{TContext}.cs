@@ -56,6 +56,10 @@ public interface IBlobStorage<TContext>
     /// The same save cancels the safety removal <see cref="PrepareUpload"/> scheduled.
     /// If it never happens, the removal deletes the content once the grace period ends.
     /// </para>
+    /// <para>
+    /// The caller's save may still fail on <i>DbUpdateConcurrencyException</i> when the grace period has run out.
+    /// The removal deletes the orphan content and the save writes no row.
+    /// </para>
     /// </remarks>
     /// <param name="context">The context to track the row in. Its save commits the row.</param>
     /// <param name="upload">The upload <see cref="PrepareUpload"/> returned.</param>
