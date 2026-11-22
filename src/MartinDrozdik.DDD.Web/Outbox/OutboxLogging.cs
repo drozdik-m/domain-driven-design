@@ -19,6 +19,9 @@ internal static partial class OutboxLogging
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox of {Outbox}: attempt {Attempts} of message {MessageId} of type {MessageType} threw after its run was cancelled. It is treated as cut short, not as failed: no outcome is recorded and its lease expires on its own.")]
     internal static partial void LogDeliveryInterrupted(ILogger logger, Exception exception, string outbox, Guid messageId, string messageType, int attempts);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox of {Outbox}: the scope of attempt {Attempts} of message {MessageId} of type {MessageType} failed to dispose. The outcome of the handler stands, the failure is not counted against the delivery. A scoped service may have leaked or left work undone.")]
+    internal static partial void LogScopeDisposalFailed(ILogger logger, Exception exception, string outbox, Guid messageId, string messageType, int attempts);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Outbox of {Outbox}: message {MessageId} of type {MessageType} recorded no outcome of attempt {Attempts} before its lease expired and was dead-lettered. It will not be delivered again.")]
     internal static partial void LogAbandonedDeadLettered(ILogger logger, string outbox, Guid messageId, string messageType, int attempts);
 

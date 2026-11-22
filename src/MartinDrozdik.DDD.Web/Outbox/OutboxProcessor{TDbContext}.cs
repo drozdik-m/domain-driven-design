@@ -365,7 +365,9 @@ internal sealed class OutboxProcessor<TDbContext>(
     /// Delivers a claimed message and records the outcome.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Once an attempt has happened (dispatch finished), its outcome is saved even when <paramref name="cancellationToken"/> is cancelled (save it rather than double-deliver).
+    /// </para>
     /// </remarks>
     /// <param name="message">The claimed message.</param>
     /// <param name="registration">The registration of the message type, which delivers it to its handler.</param>
@@ -373,9 +375,10 @@ internal sealed class OutboxProcessor<TDbContext>(
     /// <returns>True when the message was delivered, else false.</returns>
     private async Task<bool> TryDeliverAsync(OutboxMessage message, OutboxRegistration registration, CancellationToken cancellationToken)
     {
+        Exception? failure = null;
+        var scope = scopeFactory.CreateAsyncScope();
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
             await registration.Dispatch(scope.ServiceProvider, message.Payload, options.Value.SerializerOptions, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -394,8 +397,18 @@ internal sealed class OutboxProcessor<TDbContext>(
         catch (Exception exception)
         {
             // The delivery failed for any reason
+            failure = exception;
+        }
+        finally
+        {
+            // The outcome is already decided, so a failing disposal does not count against the delivery
+            await DisposeScopeAsync(scope, message);
+        }
+
+        if (failure is not null)
+        {
             // Record the failure and schedule a retry, or dead-letter when no retry is left
-            await RecordFailureAsync(message, exception);
+            await RecordFailureAsync(message, failure);
             return false;
         }
 
@@ -418,6 +431,24 @@ internal sealed class OutboxProcessor<TDbContext>(
 
         OutboxLogging.LogDispatched(logger, s_outboxName, message.Id, message.MessageType.Key, message.Attempts);
         return true;
+    }
+
+    /// <summary>
+    /// Disposes the scope a handler was resolved from, logging a failure instead of throwing it.
+    /// </summary>
+    /// <param name="scope">The scope of the delivery.</param>
+    /// <param name="message">The message delivered in the scope.</param>
+    /// <returns>A task that completes once the scope is disposed or its failure is logged.</returns>
+    private async Task DisposeScopeAsync(AsyncServiceScope scope, OutboxMessage message)
+    {
+        try
+        {
+            await scope.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            OutboxLogging.LogScopeDisposalFailed(logger, exception, s_outboxName, message.Id, message.MessageType.Key, message.Attempts);
+        }
     }
 
     /// <summary>
