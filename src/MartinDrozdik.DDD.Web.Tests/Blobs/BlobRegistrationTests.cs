@@ -336,6 +336,62 @@ public class BlobRegistrationTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task A_worker_whose_outbox_delivers_blob_messages_without_a_store_fails_at_startup()
+    {
+        // Arrange
+        // The documented worker: the identical outbox plus the dispatch task, but no AddFileBlobStore
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Services.AddDbContext<CatalogueDbContext>(options => options.UseSqlite("Data Source=:memory:"));
+        builder.AddOutbox<CatalogueDbContext>(config => config.WithBlobs());
+        builder.AddOutboxDispatchRecurringTask<CatalogueDbContext>(schedule => schedule.Period = TimeSpan.FromHours(1));
+        using var host = builder.Build();
+
+        // Act
+        // Assert
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+        var failure = Assert.Single(exception.Failures);
+        Assert.Contains(nameof(IBlobStore), failure, StringComparison.Ordinal);
+        Assert.Contains(nameof(Web.Blobs.HostApplicationBuilderExtensions.AddFileBlobStore), failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_store_added_after_the_outbox_that_delivers_blob_messages_starts_the_application()
+    {
+        // Arrange
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Services.AddDbContext<CatalogueDbContext>(options => options.UseSqlite("Data Source=:memory:"));
+        builder.AddOutbox<CatalogueDbContext>(config => config.WithBlobs());
+        builder.Services.AddSingleton<IBlobStore, InMemoryBlobStore>();
+        using var host = builder.Build();
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => host.StartAsync(TestContext.Current.CancellationToken));
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public async Task Blob_messages_delivered_by_two_outboxes_check_the_store_once()
+    {
+        // Arrange
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Services.AddDbContext<CatalogueDbContext>(options => options.UseSqlite("Data Source=:memory:"));
+        builder.Services.AddDbContext<OtherDbContext>(options => options.UseSqlite("Data Source=:memory:"));
+        builder.AddOutbox<CatalogueDbContext>(config => config.WithBlobs());
+        builder.AddOutbox<OtherDbContext>(config => config.WithBlobs());
+        using var host = builder.Build();
+
+        // Act
+        // Assert
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+        Assert.Single(exception.Failures);
+    }
+
     /// <summary>
     /// Builds a folder path of this test's own. Nothing is created in it - startup validation only compares paths.
     /// </summary>

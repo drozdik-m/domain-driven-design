@@ -17,7 +17,6 @@ namespace MartinDrozdik.DDD.Web.Outbox;
 /// </example>
 public sealed class OutboxConfig
 {
-    private readonly IServiceCollection _services;
     private readonly Action<OutboxRegistration> _register;
 
     /// <summary>
@@ -27,9 +26,14 @@ public sealed class OutboxConfig
     /// <param name="register">Records a message type in the registry of the outbox being configured.</param>
     internal OutboxConfig(IServiceCollection services, Action<OutboxRegistration> register)
     {
-        _services = services;
+        Services = services;
         _register = register;
     }
+
+    /// <summary>
+    /// Gets the services of the application.
+    /// </summary>
+    internal IServiceCollection Services { get; }
 
     /// <summary>
     /// Registers <typeparamref name="TMessage"/> with this outbox, together with the delivery handler.
@@ -70,12 +74,12 @@ public sealed class OutboxConfig
         where TMessage : IOutboxMessage
         where THandler : class, IOutboxMessageHandler<TMessage>
     {
-        var existing = _services.FirstOrDefault(descriptor =>
+        var existing = Services.FirstOrDefault(descriptor =>
             descriptor.ServiceType == typeof(IOutboxMessageHandler<TMessage>) && !descriptor.IsKeyedService);
 
         if (existing is null)
         {
-            _services.AddScoped<IOutboxMessageHandler<TMessage>, THandler>();
+            Services.AddScoped<IOutboxMessageHandler<TMessage>, THandler>();
             return;
         }
 

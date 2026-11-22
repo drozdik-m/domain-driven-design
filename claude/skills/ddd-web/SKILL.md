@@ -359,7 +359,8 @@ instance. Getting this wrong loses messages silently. Check every time you wire 
 - **Registration** — `AddOutbox<TDbContext>` names the context that owns the aggregates, and `modelBuilder.AddOutbox(...)`
   is called in the `OnModelCreating` of that same context. Anything else riding on the outbox is registered over
   it too: `AddBlobs<InvoiceDbContext>` requires `AddOutbox<InvoiceDbContext>` with `WithBlobs()` called *before* it
-  (otherwise it throws).
+  (otherwise it throws). `WithBlobs()` also needs an `IBlobStore` (`AddFileBlobStore`) in every app that runs that
+  outbox, a worker that only delivers it included; without one the app fails at startup.
 - **One outbox per context** — call `AddOutbox<TDbContext>` once per context, registering every message type of that
   context in that call. A second call for the same context throws; other contexts get outboxes of their own.
 - **Handlers** — pass the outbox the context you save: `outbox.AddOnSave(context, message)`, then
