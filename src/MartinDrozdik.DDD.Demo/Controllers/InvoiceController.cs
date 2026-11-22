@@ -71,7 +71,7 @@ public class InvoiceController(
             Response.Headers.ETag = checksum.ToETag();
         }
 
-        return File(scan.Content, scan.Blob.ContentType.Value, scan.Blob.OriginalFileName);
+        return File(scan.Content, scan.Blob.ContentType.Value, scan.Blob.Name.Value);
     }
 
     /// <summary>

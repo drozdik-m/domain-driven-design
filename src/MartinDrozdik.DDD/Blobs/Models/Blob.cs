@@ -183,7 +183,7 @@ public class Blob
             Id = parameters.Key.Id,
             Container = parameters.Key.Container,
             Name = name,
-            OriginalFileName = parameters.OriginalFileName.Truncate(OriginalFileNameMaxLength),
+            OriginalFileName = parameters.OriginalFileName.TruncateKeepingExtension(OriginalFileNameMaxLength),
             Extension = name.Extension is { Length: <= ExtensionMaxLength } extension ? extension : null,
             ContentType = parameters.ContentType,
             Size = parameters.Size,

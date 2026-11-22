@@ -16,7 +16,7 @@ public sealed record CreateBlobParams
     /// Gets the name the file arrived with.
     /// </summary>
     /// <remarks>
-    /// Must not be empty. Anything else is accepted and shortened to <see cref="Blob.OriginalFileNameMaxLength"/>.
+    /// Must not be empty. Anything else is accepted and shortened to <see cref="Blob.OriginalFileNameMaxLength"/>, keeping its extension.
     /// </remarks>
     public required string OriginalFileName { get; init; }
 

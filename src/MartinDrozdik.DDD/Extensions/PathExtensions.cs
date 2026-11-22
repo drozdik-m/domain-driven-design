@@ -21,6 +21,11 @@ public static class PathExtensions
     public const string StoredFileNameFallback = "file";
 
     /// <summary>
+    /// The longest extension <see cref="TruncateKeepingExtension(string, int)"/> keeps, with its dot.
+    /// </summary>
+    private const int MaxKeptExtensionLength = 32;
+
+    /// <summary>
     /// Cross-platform invalid filename characters.
     /// Windows + generally unsafe characters across filesystems.
     /// </summary>
@@ -115,7 +120,7 @@ public static class PathExtensions
         }
 
         candidate = EscapeReservedDeviceName(candidate);
-        candidate = ShortenKeepingExtension(candidate);
+        candidate = candidate.TruncateKeepingExtension(MaxStoredFileNameLength);
 
         // Truncation can uncover a trailing dot
         candidate = candidate.TrimEnd('.', ' ');
@@ -123,6 +128,52 @@ public static class PathExtensions
         return string.IsNullOrWhiteSpace(candidate)
             ? StoredFileNameFallback
             : candidate;
+    }
+
+    /// <summary>
+    /// Shortens a file name to at most <paramref name="maxLength"/> UTF-16 code units, keeping its extension.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only the stem is cut, by <see cref="StringExtensions.Truncate(string, int)"/>, so no character is cut in half and the result may be shorter than <paramref name="maxLength"/>.
+    /// </para>
+    /// <para>
+    /// Does not sanitize the name, see <see cref="ToStoredFileName(string)"/> for that.
+    /// </para>
+    /// </remarks>
+    /// <param name="name">The file name to shorten.</param>
+    /// <param name="maxLength">The most UTF-16 code units the result may have, as in <see cref="string.Length"/>.</param>
+    /// <returns>The <paramref name="name"/> itself when it fits, else its stem cut to fit next to its extension.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> is negative.</exception>
+    /// <example>
+    /// <code>
+    /// "invoice.pdf".TruncateKeepingExtension(9)          // "invoi.pdf"
+    /// "report.html.pdf".TruncateKeepingExtension(10)     // "report.pdf"
+    /// "ab\U0001F600.pdf".TruncateKeepingExtension(7) // "ab.pdf", the emoji takes two code units
+    /// "invoice".TruncateKeepingExtension(4)              // "invo", there is no extension to keep
+    /// </code>
+    /// </example>
+    public static string TruncateKeepingExtension(this string name, int maxLength)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
+
+        if (name.Length <= maxLength)
+        {
+            return name;
+        }
+
+        var extension = Path.GetExtension(name);
+
+        // An "extension" longer than this is probably something else
+        if (extension.Length is 0 or > MaxKeptExtensionLength || extension.Length >= maxLength)
+        {
+            return name.Truncate(maxLength);
+        }
+
+        var stem = name[..^extension.Length];
+
+        return stem.Truncate(maxLength - extension.Length) + extension;
     }
 
     /// <summary>
@@ -141,36 +192,6 @@ public static class PathExtensions
         return s_reservedDeviceNames.Contains(stem)
             ? $"_{name}"
             : name;
-    }
-
-    /// <summary>
-    /// Shortens a name to at most <see cref="MaxStoredFileNameLength"/> characters, keeping its extension.
-    /// </summary>
-    /// <remarks>
-    /// Never cuts a character in half, see <see cref="StringExtensions.Truncate(string, int)"/>.
-    /// </remarks>
-    /// <param name="name">The name to shorten.</param>
-    /// <returns>The name, at most <see cref="MaxStoredFileNameLength"/> characters long.</returns>
-    private static string ShortenKeepingExtension(string name)
-    {
-        if (name.Length <= MaxStoredFileNameLength)
-        {
-            return name;
-        }
-
-        var extension = Path.GetExtension(name);
-
-        // An "extension" longer than this is probably something else, just drop it
-        if (extension.Length is 0 or > 32)
-        {
-            return name.Truncate(MaxStoredFileNameLength);
-        }
-
-        var stemLength = name.Length - extension.Length;
-        var keptStemLength = MaxStoredFileNameLength - extension.Length;
-        var stem = name[..stemLength];
-
-        return stem.Truncate(keptStemLength) + extension;
     }
 
     /// <summary>

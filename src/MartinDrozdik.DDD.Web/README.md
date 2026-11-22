@@ -725,7 +725,7 @@ A blob cannot be rewritten. There is no `LastModifiedAt` to keep honest and its 
 
 ```csharp
 Response.Headers.ETag = scan.Blob.Checksum?.ToETag();
-return File(scan.Content, scan.Blob.ContentType.Value, scan.Blob.OriginalFileName);
+return File(scan.Content, scan.Blob.ContentType.Value, scan.Blob.Name.Value);
 ```
 
 Replacing a file means storing a new blob and enqueueing the deletion of the old one.

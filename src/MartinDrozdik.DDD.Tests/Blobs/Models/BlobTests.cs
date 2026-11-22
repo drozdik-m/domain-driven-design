@@ -71,15 +71,33 @@ public class BlobTests
     public void Create_does_not_cut_a_character_in_half_when_shortening_the_original_file_name()
     {
         // Arrange
-        // The emoji straddles the maximum length
-        var originalFileName = new string('a', Blob.OriginalFileNameMaxLength - 1) + "\U0001F600.pdf";
+        // The extension is kept, so the emoji straddles the length left for the stem
+        var stemLength = Blob.OriginalFileNameMaxLength - ".pdf".Length;
+        var originalFileName = new string('a', stemLength - 1) + "\U0001F600bbbb.pdf";
 
         // Act
         var blob = CreateBlob(originalFileName: originalFileName);
 
         // Assert
         // A lone high surrogate is not valid UTF-16, and PostgreSQL rejects it when the row is saved
-        Assert.Equal(new string('a', Blob.OriginalFileNameMaxLength - 1), blob.OriginalFileName);
+        Assert.Equal(new string('a', stemLength - 1) + ".pdf", blob.OriginalFileName);
+    }
+
+    [Fact]
+    public void Create_keeps_the_extension_when_shortening_the_original_file_name()
+    {
+        // Arrange
+        // Cut at the column length, the name would end in ".html"
+        var originalFileName = new string('a', 255) + ".html.pdf";
+
+        // Act
+        var blob = CreateBlob(originalFileName: originalFileName);
+
+        // Assert
+        // The allow-list checked the extension of Blob.Name, so the original name has to end in the same one
+        Assert.Equal(Blob.OriginalFileNameMaxLength, blob.OriginalFileName.Length);
+        Assert.EndsWith(".pdf", blob.OriginalFileName, StringComparison.Ordinal);
+        Assert.Equal(blob.Name.Extension, Path.GetExtension(blob.OriginalFileName).TrimStart('.'));
     }
 
     /// <summary>

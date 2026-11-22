@@ -275,4 +275,113 @@ public class PathExtensionsTests
         Assert.Equal(PathExtensions.MaxStoredFileNameLength, result.Length);
         Assert.StartsWith("_CON.", result, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("invoice.pdf", 11)]
+    [InlineData("invoice.pdf", 20)]
+    public void TruncateKeepingExtension_returns_the_name_itself_when_it_fits(string name, int maxLength)
+    {
+        // Arrange
+        // Act
+        var result = name.TruncateKeepingExtension(maxLength);
+
+        // Assert
+        Assert.Same(name, result);
+    }
+
+    [Theory]
+    [InlineData("invoice.pdf", 10, "invoic.pdf")]
+    [InlineData("invoice.pdf", 9, "invoi.pdf")]
+    [InlineData("invoice.pdf", 5, "i.pdf")] // One character of the stem is left
+    [InlineData("invoice.pdf", 4, "invo")] // No room for the stem, so it is cut as plain text
+    [InlineData("invoice.pdf", 0, "")]
+    [InlineData("report.html.pdf", 14, "report.htm.pdf")]
+    [InlineData("report.html.pdf", 10, "report.pdf")] // Only the last extension is kept
+    [InlineData("invoice", 4, "invo")] // No extension
+    [InlineData("invoice.", 4, "invo")] // A trailing dot is not an extension
+    [InlineData(".htaccess", 4, ".hta")] // The extension is the whole name
+    [InlineData("folder.pdf/invoice", 10, "folder.pdf")] // The extension of a directory is not the name's
+    [InlineData("ab\U0001F600cd.pdf", 7, "ab.pdf")] // Surrogate pair
+    [InlineData("ab\U0001F600cd.pdf", 8, "ab\U0001F600.pdf")] // Surrogate pair that ends exactly at the limit
+    [InlineData("cafe\u0301 au lait.pdf", 8, "caf.pdf")] // Combining accent
+    [InlineData("a\U0001F468\u200D\U0001F469\u200D\U0001F467b.pdf", 10, "a.pdf")] // Emoji joined by zero width joiners
+    public void TruncateKeepingExtension_cuts_the_stem_and_keeps_the_extension(string name, int maxLength, string expected)
+    {
+        // Arrange
+        // Act
+        var result = name.TruncateKeepingExtension(maxLength);
+
+        // Assert
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData(31, true)]
+    [InlineData(32, false)]
+    public void TruncateKeepingExtension_keeps_an_extension_only_up_to_32_characters(int extensionLetters, bool kept)
+    {
+        // Arrange
+        // The 32 characters include the dot
+        var extension = "." + new string('x', extensionLetters);
+        var name = new string('a', 10) + extension;
+        var maxLength = extension.Length + 5;
+
+        // Act
+        var result = name.TruncateKeepingExtension(maxLength);
+
+        // Assert
+        var expected = kept
+            ? new string('a', 5) + extension
+            : name[..maxLength];
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public void TruncateKeepingExtension_returns_a_valid_name_for_every_maximum_length()
+    {
+        // Arrange
+        const string extension = ".pdf";
+        const string stem = "Ahoj \U0001F600 cafe\u0301 \U0001F44D\U0001F3FD \U0001F468\u200D\U0001F469\u200D\U0001F467 \U0001F1E8\U0001F1FF\r\nkonec";
+        const string name = stem + extension;
+
+        for (var maxLength = 0; maxLength <= name.Length + 5; maxLength++)
+        {
+            // Act
+            var result = name.TruncateKeepingExtension(maxLength);
+
+            // Assert
+            Assert.True(result.Length <= maxLength, $"The result for {maxLength} is {result.Length} long.");
+            Assert.False(result.Length > 0 && char.IsHighSurrogate(result[^1]), $"The result for {maxLength} ends with half of a surrogate pair.");
+            if (maxLength > extension.Length)
+            {
+                // The stem is cut like any other text, the extension stays whole
+                Assert.Equal(stem.Truncate(maxLength - extension.Length) + extension, result);
+            }
+            else
+            {
+                Assert.Equal(name.Truncate(maxLength), result);
+            }
+        }
+    }
+
+    [Fact]
+    public void TruncateKeepingExtension_throws_for_a_negative_maximum_length()
+    {
+        // Arrange
+        // Act
+        // Assert
+        Assert.Throws<ArgumentOutOfRangeException>(() => "invoice.pdf".TruncateKeepingExtension(-1));
+    }
+
+    [Fact]
+    public void TruncateKeepingExtension_throws_for_null()
+    {
+        // Arrange
+        string name = null!;
+
+        // Act
+        // Assert
+        Assert.Throws<ArgumentNullException>(() => name.TruncateKeepingExtension(1));
+    }
 }
