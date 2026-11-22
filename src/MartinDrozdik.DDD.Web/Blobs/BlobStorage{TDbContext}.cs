@@ -23,7 +23,7 @@ namespace MartinDrozdik.DDD.Web.Blobs;
 /// <param name="outbox">Delivers every removal of content: after a delete commits, or after an upload is not completed in time.</param>
 /// <param name="containers">The registered containers; nothing is stored in any other.</param>
 /// <param name="containerOptions">The configured behaviour of each container.</param>
-/// <param name="timeProvider">Tells the time a blob was catalogued.</param>
+/// <param name="timeProvider">Tells the time a blob was catalogued, and whether it has expired.</param>
 /// <param name="logger">Records the drift that was tolerated.</param>
 internal sealed class BlobStorage<TDbContext>(
     IBlobStore store,
@@ -219,8 +219,22 @@ internal sealed class BlobStorage<TDbContext>(
         return null;
     }
 
-    private static Task<Blob?> FindBlobOrDefaultAsync(TDbContext context, BlobId id, CancellationToken cancellationToken)
-    => context.Set<Blob>().FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
+    /// <summary>
+    /// Finds a blob that may still be served.
+    /// </summary>
+    /// <remarks>
+    /// An expired blob is not served even while its row waits for the sweep, the same rule <see cref="Sweepers.BlobSweeper{TDbContext}"/> applies.
+    /// </remarks>
+    /// <param name="context">The context holding the catalogue.</param>
+    /// <param name="id">The identity to look up.</param>
+    /// <param name="cancellationToken">Cancelled when the caller gives up.</param>
+    /// <returns>The blob, or null when nothing is catalogued under the identity or it has expired.</returns>
+    private Task<Blob?> FindBlobOrDefaultAsync(TDbContext context, BlobId id, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
+        return context.Set<Blob>().FirstOrDefaultAsync(b => b.Id == id && (b.ExpiresAt == null || b.ExpiresAt > now), cancellationToken);
+    }
 
     /// <summary>
     /// Reads the configured behaviour of a registered container.

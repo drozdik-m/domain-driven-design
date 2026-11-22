@@ -51,6 +51,7 @@ public sealed record BlobUploadRequest
     /// </summary>
     /// <remarks>
     /// For content that is temporary by design.
+    /// From this instant on the blob is no longer served.
     /// </remarks>
     public DateTimeOffset? ExpiresAt { get; init; }
 }

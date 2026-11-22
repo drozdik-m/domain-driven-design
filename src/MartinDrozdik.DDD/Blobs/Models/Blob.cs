@@ -141,6 +141,10 @@ public class Blob
     /// <summary>
     /// Gets the UTC instant after which a sweep may remove the blob, or null when it is kept indefinitely.
     /// </summary>
+    /// <remarks>
+    /// From this instant on the blob is no longer served, even if the sweep has not run yet.
+    /// The sweep only frees the space.
+    /// </remarks>
     public DateTime? ExpiresAt { get; private set; }
 
     /// <summary>

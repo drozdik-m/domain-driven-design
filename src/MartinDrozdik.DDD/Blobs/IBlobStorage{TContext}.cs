@@ -82,10 +82,13 @@ public interface IBlobStorage<TContext>
     /// <summary>
     /// Reads the catalogue row of a blob.
     /// </summary>
+    /// <remarks>
+    /// A blob past its <see cref="Blob.ExpiresAt"/> fails with <see cref="BlobErrorCodes.BlobNotFound"/>.
+    /// </remarks>
     /// <param name="context">The context holding the catalogue.</param>
     /// <param name="id">The identity to look up.</param>
     /// <param name="cancellationToken">Cancelled when the caller gives up.</param>
-    /// <returns>The blob, or an <see cref="Error"/> when nothing is catalogued under the identity.</returns>
+    /// <returns>The blob, or an <see cref="Error"/> when nothing is catalogued under the identity or the blob has expired.</returns>
     Task<IResult<Blob, Error>> GetAsync(TContext context, BlobId id, CancellationToken cancellationToken);
 
     /// <summary>
@@ -93,6 +96,7 @@ public interface IBlobStorage<TContext>
     /// </summary>
     /// <remarks>
     /// A row whose content is missing from the store fails with <see cref="BlobErrorCodes.BlobContentMissing"/>.
+    /// A blob past its <see cref="Blob.ExpiresAt"/> fails with <see cref="BlobErrorCodes.BlobNotFound"/>.
     /// </remarks>
     /// <param name="context">The context holding the catalogue.</param>
     /// <param name="id">The identity to read.</param>
