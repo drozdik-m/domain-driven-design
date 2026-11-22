@@ -40,6 +40,12 @@ internal static partial class OutboxLogging
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox of {Outbox} could not release the unstarted reservations of run {ClaimId}. They expire on their own.")]
     internal static partial void LogReservationsNotReleased(ILogger logger, Exception exception, string outbox, Guid claimId);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox of {Outbox}: the error formatter threw while recording the failure of message {MessageId}. Only the type of the failure is stored.")]
+    internal static partial void LogErrorFormatterFailed(ILogger logger, Exception exception, string outbox, Guid messageId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox of {Outbox}: the error formatter returned null for the failure of message {MessageId}. Only the type of the failure is stored.")]
+    internal static partial void LogErrorFormatterReturnedNull(ILogger logger, string outbox, Guid messageId);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Outbox of {Outbox} deleted {DeletedCount} delivered messages older than {Retention}.")]
     internal static partial void LogRetentionApplied(ILogger logger, string outbox, int deletedCount, TimeSpan retention);
 }

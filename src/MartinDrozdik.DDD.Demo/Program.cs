@@ -15,6 +15,7 @@ using MartinDrozdik.DDD.Web.Blobs.Outbox;
 using MartinDrozdik.DDD.Web.Databases;
 using MartinDrozdik.DDD.Web.Outbox;
 using MartinDrozdik.DDD.Web.Outbox.Interceptors;
+using MartinDrozdik.DDD.Web.Outbox.Options;
 using MartinDrozdik.DDD.Web.Environments;
 using MartinDrozdik.DDD.Web.Mediator.Pipelines.Logging;
 using MartinDrozdik.DDD.Options;
@@ -55,9 +56,19 @@ builder.AddRecurringTask<InvoiceVolumeReportTask>(taskOptions =>
 // - AddOutbox is the engine
 // - AddOutboxDispatchRecurringTask is the consumer. Drop it to drive IOutboxProcessor<InvoiceDbContext> from Quartz.NET instead,
 //   or to only enqueue here and deliver from a worker app making the identical AddOutbox call plus the schedule.
-builder.AddOutbox<InvoiceDbContext>(config => config
-    .WithMessage<InvoiceDraftedMessage, InvoiceDraftedMessageHandler>()
-    .WithBlobs()); // Blob deletion rides on the same outbox
+builder.AddOutbox<InvoiceDbContext>(
+    outboxOptions =>
+    {
+        // A failed delivery stores only the type and message of its exception by default.
+        // The full exception (stack trace, inner exceptions) may carry secrets, so it is stored only outside production.
+        if (builder.Environment.IsDevelopment())
+        {
+            outboxOptions.ErrorFormatter = OutboxErrorFormatters.FormatFullSensitiveDetail;
+        }
+    },
+    config => config
+        .WithMessage<InvoiceDraftedMessage, InvoiceDraftedMessageHandler>()
+        .WithBlobs()); // Blob deletion rides on the same outbox
 
 // Blob storage over the same context
 builder.AddBlobs<InvoiceDbContext>(blobs => blobs

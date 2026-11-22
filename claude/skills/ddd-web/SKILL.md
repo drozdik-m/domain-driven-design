@@ -408,6 +408,7 @@ shared type with another handler, throws `OutboxException` while the container i
 | `RetryDelays` | `10s, 1m, 5m, 30m` | Backoff schedule. **List length = number of retries**; empty dead-letters on the first failure. Each delay at most `MaxDuration` (365 days). |
 | `MaxPayloadLength` | `null` | Cap on serialized payload characters. `AddOnSave()` throws over it, before anything is saved. |
 | `SerializerOptions` | `JsonSerializerOptions.Strict`, enums by name, non-nullable properties required | A payload that does not fit its type exactly is dead-lettered. Changing it after rows exist can make payloads unreadable. |
+| `ErrorFormatter` | `OutboxErrorFormatters.FormatTypeAndMessage` | What a failed delivery writes to `LastError`. No stack trace or inner exceptions by default; the logs get the whole exception. Redact secrets your handlers may throw here. `OutboxErrorFormatters.FormatFullSensitiveDetail` stores the whole exception: non-prod or on your own risk. |
 
 `OutboxRetentionOptions<TDbContext>` — only with `AddOutboxRetention<TDbContext>`, validated on start:
 

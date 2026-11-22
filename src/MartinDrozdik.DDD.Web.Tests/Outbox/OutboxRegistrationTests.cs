@@ -468,6 +468,7 @@ public class OutboxRegistrationTests
     [InlineData("NegativeRetryDelay", "retry delay must not be negative")]
     [InlineData(nameof(OutboxOptions<>.MaxPayloadLength), "maximum payload length")]
     [InlineData(nameof(OutboxOptions<>.SerializerOptions), "serializer options")]
+    [InlineData(nameof(OutboxOptions<>.ErrorFormatter), "error formatter")]
     [InlineData("UnrepresentableLease", "lease duration must not be longer")]
     [InlineData("UnrepresentableRetryDelay", "retry delay must not be longer")]
     public async Task Invalid_options_fail_the_application_at_startup_naming_the_context(string invalid, string expectedFailure)
@@ -571,6 +572,9 @@ public class OutboxRegistrationTests
                 break;
             case nameof(OutboxOptions<>.SerializerOptions):
                 options.SerializerOptions = null!;
+                break;
+            case nameof(OutboxOptions<>.ErrorFormatter):
+                options.ErrorFormatter = null!;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(invalid), invalid, "Unknown invalid option.");

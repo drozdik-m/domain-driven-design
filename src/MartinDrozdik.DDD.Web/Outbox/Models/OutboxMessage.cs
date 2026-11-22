@@ -90,6 +90,9 @@ public class OutboxMessage
     /// <summary>
     /// Gets the error of the most recent failed attempt, truncated to <see cref="LastErrorMaxLength"/>.
     /// </summary>
+    /// <remarks>
+    /// Written by <see cref="Options.OutboxOptions{TDbContext}.ErrorFormatter"/>: the type and the message of the exception by default.
+    /// </remarks>
     public string? LastError { get; private set; }
 
     /// <summary>

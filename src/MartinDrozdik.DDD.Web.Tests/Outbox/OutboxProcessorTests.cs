@@ -189,6 +189,84 @@ public class OutboxProcessorTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task A_failed_delivery_stores_the_type_and_message_of_its_exception_without_the_stack_trace()
+    {
+        // Arrange
+        using var app = Build(out _);
+        var state = app.Services.GetRequiredService<TestOutboxHandlerState>();
+        await EnqueueAsync(app, new TestOutboxMessage("doomed"));
+        state.ShouldFail = true;
+        state.FailureMessage = "SMTP refused the password.";
+
+        // Act
+        await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
+
+        // Assert
+        var message = await GetSingleMessageAsync(app);
+        Assert.Equal("System.InvalidOperationException: SMTP refused the password.", message.LastError);
+    }
+
+    [Fact]
+    public async Task A_failed_delivery_is_stored_as_the_configured_error_formatter_writes_it()
+    {
+        // Arrange
+        using var app = Build(out _, options => options.ErrorFormatter = exception => $"redacted {exception.GetType().Name}");
+        var state = app.Services.GetRequiredService<TestOutboxHandlerState>();
+        await EnqueueAsync(app, new TestOutboxMessage("doomed"));
+        state.ShouldFail = true;
+        state.FailureMessage = "https://storage.example/blob?sig=secret";
+
+        // Act
+        await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
+
+        // Assert
+        var message = await GetSingleMessageAsync(app);
+        Assert.Equal("redacted InvalidOperationException", message.LastError);
+    }
+
+    [Fact]
+    public async Task A_throwing_error_formatter_still_records_the_failure_with_only_the_exception_type()
+    {
+        // Arrange
+        using var app = Build(
+            out _,
+            options => options.ErrorFormatter = _ => throw new FormatException("Formatter is broken."),
+            out var logger);
+        var state = app.Services.GetRequiredService<TestOutboxHandlerState>();
+        await EnqueueAsync(app, new TestOutboxMessage("doomed"));
+        state.ShouldFail = true;
+
+        // Act
+        await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
+
+        // Assert
+        var message = await GetSingleMessageAsync(app);
+        Assert.Equal(1, message.Attempts);
+        Assert.Null(message.ClaimedBy);
+        Assert.Equal("System.InvalidOperationException", message.LastError);
+        var warning = Assert.Single(logger.At(LogLevel.Warning), e => e.Message.Contains("error formatter threw", StringComparison.Ordinal));
+        Assert.IsType<FormatException>(warning.Exception);
+    }
+
+    [Fact]
+    public async Task An_error_formatter_returning_null_still_records_the_failure_with_only_the_exception_type()
+    {
+        // Arrange
+        using var app = Build(out _, options => options.ErrorFormatter = _ => null!, out var logger);
+        var state = app.Services.GetRequiredService<TestOutboxHandlerState>();
+        await EnqueueAsync(app, new TestOutboxMessage("doomed"));
+        state.ShouldFail = true;
+
+        // Act
+        await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
+
+        // Assert
+        var message = await GetSingleMessageAsync(app);
+        Assert.Equal("System.InvalidOperationException", message.LastError);
+        Assert.Single(logger.At(LogLevel.Warning), e => e.Message.Contains("error formatter returned null", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_message_of_an_unregistered_type_is_left_untouched_however_long_the_outbox_runs()
     {
         // A rolling deployment, or a separate worker app, lets an instance see a message type only another one registers.

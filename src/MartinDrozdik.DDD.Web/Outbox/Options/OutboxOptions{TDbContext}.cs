@@ -130,6 +130,25 @@ public sealed class OutboxOptions<TDbContext>
     public JsonSerializerOptions SerializerOptions { get; set; } = CreateDefaultSerializerOptions();
 
     /// <summary>
+    /// Gets or sets how a failed delivery is written to <see cref="Models.OutboxMessage.LastError"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The default, <see cref="OutboxErrorFormatters.FormatTypeAndMessage"/>, stores the type and the message of the exception, without the stack trace or inner exceptions.
+    /// The logs still receive the whole exception.
+    /// </para>
+    /// <para>
+    /// Anyone with access to the table or a backup can read the column.
+    /// Redact here what your handlers may put into an exception message, such as a signed URL or credentials.
+    /// To store the whole exception outside production, use <see cref="OutboxErrorFormatters.FormatFullSensitiveDetail"/>.
+    /// </para>
+    /// <para>
+    /// The result is truncated to <see cref="Models.OutboxMessage.LastErrorMaxLength"/>.
+    /// </para>
+    /// </remarks>
+    public Func<Exception, string> ErrorFormatter { get; set; } = OutboxErrorFormatters.FormatTypeAndMessage;
+
+    /// <summary>
     /// Creates the default of <see cref="SerializerOptions"/>.
     /// </summary>
     /// <returns><see cref="JsonSerializerOptions.Strict"/>, with enums stored by name and every non-nullable property required.</returns>

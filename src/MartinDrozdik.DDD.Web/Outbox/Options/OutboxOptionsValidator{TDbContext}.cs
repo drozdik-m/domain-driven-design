@@ -60,5 +60,9 @@ internal sealed class OutboxOptionsValidator<TDbContext> : AbstractValidator<Out
         RuleFor(x => x.SerializerOptions)
             .NotNull()
             .WithMessage("Outbox serializer options must not be null.");
+
+        RuleFor(x => x.ErrorFormatter)
+            .NotNull()
+            .WithMessage("Outbox error formatter must not be null.");
     }
 }

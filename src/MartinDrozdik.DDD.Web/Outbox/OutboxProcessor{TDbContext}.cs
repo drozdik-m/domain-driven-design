@@ -308,7 +308,7 @@ internal sealed class OutboxProcessor<TDbContext>(
     private async Task DeadLetterUnreadableAsync(Guid id, ArgumentException exception, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var error = $"The row could not be read, it can never be delivered: {exception.Message}".Truncate(OutboxMessage.LastErrorMaxLength);
+        var error = $"The row could not be read, it can never be delivered: {FormatError(id, exception)}".Truncate(OutboxMessage.LastErrorMaxLength);
         var rotatedConcurrencyStamp = Guid.CreateVersion7();
 
         // Multiple instances may try to dead-letter the same row, only one will succeed
@@ -483,11 +483,11 @@ internal sealed class OutboxProcessor<TDbContext>(
         var retrying = attemptIndex < retryDelays.Count;
         if (retrying)
         {
-            message.MarkRetrying(now, retryDelays[attemptIndex], exception.ToString());
+            message.MarkRetrying(now, retryDelays[attemptIndex], FormatError(message.Id, exception));
         }
         else
         {
-            message.MarkFailed(now, exception.ToString());
+            message.MarkFailed(now, FormatError(message.Id, exception));
         }
 
         MarkClaimColumnsModified(message);
@@ -506,6 +506,34 @@ internal sealed class OutboxProcessor<TDbContext>(
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Writes a failure in format <see cref="OutboxOptions{TDbContext}.ErrorFormatter"/>.
+    /// </summary>
+    /// <remarks>
+    /// A formatter that throws or returns null must not stop the outcome from being recorded.
+    /// </remarks>
+    /// <param name="messageId">The message that failed.</param>
+    /// <param name="exception">The failure that prevented delivery.</param>
+    /// <returns>The text to store in <see cref="OutboxMessage.LastError"/>.</returns>
+    private string FormatError(Guid messageId, Exception exception)
+    {
+        try
+        {
+            if (options.Value.ErrorFormatter(exception) is { } error)
+            {
+                return error;
+            }
+
+            OutboxLogging.LogErrorFormatterReturnedNull(logger, s_outboxName, messageId);
+        }
+        catch (Exception formatterException)
+        {
+            OutboxLogging.LogErrorFormatterFailed(logger, formatterException, s_outboxName, messageId);
+        }
+
+        return exception.GetType().FullName ?? exception.GetType().Name;
     }
 
     /// <summary>
