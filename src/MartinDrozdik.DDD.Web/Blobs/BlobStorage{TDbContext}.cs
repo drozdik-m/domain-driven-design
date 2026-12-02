@@ -1,3 +1,4 @@
+using System.Transactions;
 using MartinDrozdik.DDD.Blobs;
 using MartinDrozdik.DDD.Blobs.Errors;
 using MartinDrozdik.DDD.Blobs.Exceptions;
@@ -46,8 +47,9 @@ internal sealed class BlobStorage<TDbContext>(
 
         var options = GetContainerOptions(request.Container);
 
-        // Validate content
-        if (CheckAllowedContent(request.ContentType, BlobName.FromFileName(request.OriginalFileName), options) is { } refusal)
+        // Validate the request and its content
+        // Everything the catalogue row needs is checked here, before any content is written
+        if (CheckRequest(request, options) is { } refusal)
         {
             return Result.Failure<BlobUpload, Error>(refusal);
         }
@@ -86,8 +88,8 @@ internal sealed class BlobStorage<TDbContext>(
 
         var options = GetContainerOptions(key.Container);
 
-        // Validate content again, the request may have been changed since PrepareUpload
-        if (CheckAllowedContent(request.ContentType, BlobName.FromFileName(request.OriginalFileName), options) is { } refusal)
+        // Validate the request again, it may have been changed since PrepareUpload
+        if (CheckRequest(request, options) is { } refusal)
         {
             return Result.Failure<Blob, Error>(refusal);
         }
@@ -97,6 +99,12 @@ internal sealed class BlobStorage<TDbContext>(
         if (context.Set<OutboxMessage>().Local.FindEntry(upload.Cleanup.Id) is { State: EntityState.Added })
         {
             throw new InvalidOperationException($"The upload to '{key.Path}' is not saved yet. Save the context after {nameof(PrepareUpload)} and before {nameof(AddOnSaveAsync)}.");
+        }
+
+        // Validate the cleanup is committed, not only flushed (there is no transaction open)
+        if (context.Database.CurrentTransaction is not null || Transaction.Current is not null)
+        {
+            throw new InvalidOperationException($"The upload to '{key.Path}' runs inside a transaction. Call {nameof(PrepareUpload)}, its save and {nameof(AddOnSaveAsync)} outside any transaction, so that save commits the removal before the content is written.");
         }
 
         // Validate the cleanup removes this upload
@@ -131,7 +139,7 @@ internal sealed class BlobStorage<TDbContext>(
         var blob = Blob.Create(new CreateBlobParams
         {
             Key = key,
-            OriginalFileName = request.OriginalFileName,
+            OriginalFileName = string.IsNullOrWhiteSpace(request.OriginalFileName) ? BlobName.Fallback : request.OriginalFileName,
             ContentType = request.ContentType,
             Size = receipt.Size,
             CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime,
@@ -208,6 +216,23 @@ internal sealed class BlobStorage<TDbContext>(
         outbox.AddOnSave(context, blob.ToDeleteMessage());
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Decides whether a request may be stored, before any of its content is written.
+    /// </summary>
+    /// <param name="request">What to store.</param>
+    /// <param name="options">The configured behaviour of the container.</param>
+    /// <returns>The reason to refuse, or null to accept.</returns>
+    private static Error? CheckRequest(BlobUploadRequest request, BlobContainerOptions options)
+    {
+        // Validate max length of CreatedBy
+        if (request.CreatedBy is { Length: > Blob.CreatedByMaxLength })
+        {
+            return BlobErrors.CreatedByTooLong(Blob.CreatedByMaxLength);
+        }
+
+        return CheckAllowedContent(request.ContentType, BlobName.FromFileName(request.OriginalFileName), options);
     }
 
     /// <summary>

@@ -25,6 +25,7 @@ public sealed record BlobUploadRequest
     /// </summary>
     /// <remarks>
     /// Recorded as it is, with a sanitized copy in <see cref="Blob.Name"/>. Anything at all is accepted here.
+    /// An empty or blank name is recorded as <see cref="BlobName.Fallback"/>.
     /// </remarks>
     public required string OriginalFileName { get; init; }
 
@@ -44,6 +45,9 @@ public sealed record BlobUploadRequest
     /// <summary>
     /// Gets who is storing the blob, or null to record nobody.
     /// </summary>
+    /// <remarks>
+    /// At most <see cref="Blob.CreatedByMaxLength"/> characters, or the upload is refused before any content is written.
+    /// </remarks>
     public string? CreatedBy { get; init; }
 
     /// <summary>

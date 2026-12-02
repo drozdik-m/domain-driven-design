@@ -6,6 +6,7 @@ using MartinDrozdik.DDD.Blobs.Exceptions;
 using MartinDrozdik.DDD.Blobs.Models;
 using MartinDrozdik.DDD.Blobs.Signatures;
 using MartinDrozdik.DDD.Blobs.Stores;
+using MartinDrozdik.DDD.Errors.WellKnown;
 using MartinDrozdik.DDD.Testing;
 using MartinDrozdik.DDD.Testing.Blobs;
 using MartinDrozdik.DDD.Web.Blobs.Options;
@@ -614,6 +615,103 @@ public class BlobStorageTests(ITestOutputHelper testOutputHelper)
         // Assert
         result.IsSuccess();
         Assert.Equal("application/pdf", result.Value.ContentType.Value);
+    }
+
+    [Fact]
+    public async Task An_upload_without_a_file_name_is_accepted_as_the_request_documents()
+    {
+        // Arrange
+        // BlobUploadRequest.OriginalFileName: "Anything at all is accepted here." A client may send filename=""
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+
+        // Act
+        var result = await storage.UploadAsync(context, CreateRequest(originalFileName: string.Empty));
+
+        // Assert
+        result.IsSuccess();
+        Assert.Equal(BlobName.Fallback, result.Value.Name.Value);
+    }
+
+    [Fact]
+    public async Task An_upload_with_a_blank_file_name_is_recorded_under_the_fallback_name()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+
+        // Act
+        var result = await storage.UploadAsync(context, CreateRequest(originalFileName: "   "));
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess();
+        Assert.Equal(BlobName.Fallback, result.Value.OriginalFileName);
+        Assert.Equal(BlobName.Fallback, result.Value.Name.Value);
+    }
+
+    [Fact]
+    public void Preparing_an_upload_whose_creator_is_too_long_is_refused_with_an_error()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var request = CreateRequest() with { CreatedBy = new string('a', Blob.CreatedByMaxLength + 1) };
+
+        // Act
+        var result = storage.PrepareUpload(context, request);
+
+        // Assert
+        result.IsFailure();
+        Assert.Equal(ErrorCodes.InvalidObject, result.Error.Code);
+        Assert.Empty(context.ChangeTracker.Entries<OutboxMessage>());
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_whose_creator_was_made_too_long_after_it_was_prepared_is_refused_before_anything_is_written()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var upload = storage.PrepareUpload(context, CreateRequest());
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var changed = upload.Value with { Request = upload.Value.Request with { CreatedBy = new string('a', Blob.CreatedByMaxLength + 1) } };
+
+        // Act
+        var result = await storage.AddOnSaveAsync(context, changed, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsFailure();
+        Assert.Equal(ErrorCodes.InvalidObject, result.Error.Code);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task An_upload_whose_creator_has_the_maximum_length_is_stored()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var createdBy = new string('a', Blob.CreatedByMaxLength);
+
+        // Act
+        var result = await storage.UploadAsync(context, CreateRequest() with { CreatedBy = createdBy });
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess();
+        Assert.Equal(createdBy, result.Value.CreatedBy);
     }
 
     [Fact]

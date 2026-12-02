@@ -112,6 +112,14 @@ public static class BlobErrors
     }
 
     /// <summary>
+    /// The "CreatedBy" property of a blob upload request is too long.
+    /// </summary>
+    /// <param name="maxLength">The largest allowed number of characters.</param>
+    /// <returns>An <see cref="ErrorCodes.InvalidObject"/> error.</returns>
+    public static Error CreatedByTooLong(int maxLength)
+        => Invalid(nameof(BlobUploadRequest.CreatedBy), $"Who stores a blob must be at most {maxLength} characters long.");
+
+    /// <summary>
     /// Creates the error of a value that violates the rules of a blob value object.
     /// </summary>
     /// <param name="property">The name of the property the value was meant for.</param>

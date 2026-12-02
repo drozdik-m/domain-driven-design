@@ -1,9 +1,9 @@
 using System.Text;
+using System.Transactions;
 using MartinDrozdik.DDD.Blobs;
 using MartinDrozdik.DDD.Blobs.Exceptions;
 using MartinDrozdik.DDD.Blobs.Models;
 using MartinDrozdik.DDD.Blobs.Stores;
-using MartinDrozdik.DDD.Exceptions;
 using MartinDrozdik.DDD.Testing.Blobs;
 using MartinDrozdik.DDD.Testing.Outbox;
 using MartinDrozdik.DDD.Web.Blobs.Options;
@@ -183,27 +183,24 @@ public class BlobOrphanTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task An_upload_refused_after_its_content_was_written_still_has_that_content_removed()
+    public async Task An_upload_refused_for_a_value_its_row_cannot_hold_leaves_nothing_behind()
     {
         // Arrange
-        // The blob is refused only once its content is in the store, and the caller then saves its other work anyway.
-        // That save must not take the scheduled removal with it, or the content is orphaned for good.
-        var time = new FakeTimeProvider(s_initialTime);
-        using var app = new TestedWebAppBuilder(testOutputHelper).WithFakeTime(time).WithInMemoryBlobStore().Build();
+        // Who stores the blob does not fit its column, and the caller then saves its other work anyway.
+        // The refusal has to come before any content is written, or the content waits for its removal.
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
         using var scope = app.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
         var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
         var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
         var request = CreateRequest() with { CreatedBy = new string('a', Blob.CreatedByMaxLength + 1) };
 
-        await Assert.ThrowsAsync<BusinessRuleValidationException>(() => storage.UploadAsync(context, request));
+        // Act
+        var result = await storage.UploadAsync(context, request);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        // Act
-        time.Advance(GracePeriod(scope) + TimeSpan.FromMinutes(1));
-        await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
-
         // Assert
+        Assert.False(result.IsSuccess);
         Assert.Equal(0, store.Count);
         Assert.Equal(0, await CountMessagesAsync(context));
     }
@@ -236,6 +233,109 @@ public class BlobOrphanTests(ITestOutputHelper testOutputHelper)
         // Assert
         Assert.Equal(0, await context.Set<Blob>().AsNoTracking().CountAsync(TestContext.Current.CancellationToken));
         Assert.False(await store.ExistsAsync(added.Value.Key, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Content_of_an_upload_whose_cleanup_was_rolled_back_with_its_transaction_does_not_stay_forever()
+    {
+        // Arrange
+        // A unit of work that wraps the whole command in one transaction: save 1 is flushed, but not committed
+        var time = new FakeTimeProvider(s_initialTime);
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithFakeTime(time).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+
+        // Act
+        await using (var transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            try
+            {
+                await storage.UploadAsync(context, CreateRequest());
+            }
+            catch (InvalidOperationException)
+            {
+                // Refusing to write the content inside an uncommitted transaction is an acceptable fix too
+            }
+
+            await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+        }
+
+        context.ChangeTracker.Clear();
+        time.Advance(GracePeriod(scope) + TimeSpan.FromMinutes(1));
+        await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_inside_a_transaction_is_refused_before_any_content_is_written()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        await using var transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => storage.UploadAsync(context, CreateRequest()));
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(exception);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_inside_a_transaction_scope_is_refused_before_any_content_is_written()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var upload = storage.PrepareUpload(context, CreateRequest());
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        Exception? exception;
+        using (new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+        {
+            exception = await Record.ExceptionAsync(() => storage.AddOnSaveAsync(context, upload.Value, TestContext.Current.CancellationToken));
+        }
+
+        // Assert
+        Assert.IsType<InvalidOperationException>(exception);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_after_its_transaction_committed_stores_the_content()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var upload = storage.PrepareUpload(context, CreateRequest());
+        await using (var transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Act
+        var added = await storage.AddOnSaveAsync(context, upload.Value, TestContext.Current.CancellationToken);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(added.IsSuccess);
+        Assert.Equal(1, store.Count);
     }
 
     /// <summary>

@@ -41,7 +41,7 @@ public abstract class OutboxInstancesTestBase : IDisposable
     /// <summary>
     /// Gets the record of handled messages, shared by the handlers of every instance.
     /// </summary>
-    protected ReviewHandlerHooks Hooks { get; } = new();
+    protected InstanceHandlerHooks Hooks { get; } = new();
 
     /// <summary>
     /// Gets the log of every instance.
@@ -66,8 +66,8 @@ public abstract class OutboxInstancesTestBase : IDisposable
         where TMessage : IOutboxMessage
     {
         await using var scope = instance.Services.CreateAsyncScope();
-        var context = scope.ServiceProvider.GetRequiredService<ReviewDbContext>();
-        var outbox = scope.ServiceProvider.GetRequiredService<IOutbox<ReviewDbContext>>();
+        var context = scope.ServiceProvider.GetRequiredService<InstanceDbContext>();
+        var outbox = scope.ServiceProvider.GetRequiredService<IOutbox<InstanceDbContext>>();
         foreach (var message in messages)
         {
             outbox.AddOnSave(context, message);
@@ -87,8 +87,8 @@ public abstract class OutboxInstancesTestBase : IDisposable
         where TMessage : IOutboxMessage
     {
         await using var scope = instance.Services.CreateAsyncScope();
-        var context = scope.ServiceProvider.GetRequiredService<ReviewDbContext>();
-        var ticket = scope.ServiceProvider.GetRequiredService<IOutbox<ReviewDbContext>>().AddOnSave(context, message);
+        var context = scope.ServiceProvider.GetRequiredService<InstanceDbContext>();
+        var ticket = scope.ServiceProvider.GetRequiredService<IOutbox<InstanceDbContext>>().AddOnSave(context, message);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         return ticket;
     }
@@ -101,7 +101,7 @@ public abstract class OutboxInstancesTestBase : IDisposable
     protected static async Task RunDispatchIterationAsync(IHost instance)
     {
         await using var scope = instance.Services.CreateAsyncScope();
-        var task = new OutboxDispatchRecurringTask<ReviewDbContext>(scope.ServiceProvider.GetRequiredService<IOutboxProcessor<ReviewDbContext>>());
+        var task = new OutboxDispatchRecurringTask<InstanceDbContext>(scope.ServiceProvider.GetRequiredService<IOutboxProcessor<InstanceDbContext>>());
         await task.RunAsync(TestContext.Current.CancellationToken);
     }
 
@@ -113,10 +113,71 @@ public abstract class OutboxInstancesTestBase : IDisposable
     protected static async Task<List<OutboxMessage>> GetMessagesAsync(IHost instance)
     {
         await using var scope = instance.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<ReviewDbContext>()
+        return await scope.ServiceProvider.GetRequiredService<InstanceDbContext>()
             .Set<OutboxMessage>()
             .AsNoTracking()
             .ToListAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Inserts an outbox row straight into the table, bypassing serialization, e.g. one with a payload its type cannot read.
+    /// </summary>
+    /// <param name="instance">The instance to write through.</param>
+    /// <param name="messageType">The key stored in the row.</param>
+    /// <param name="payload">The payload stored in the row.</param>
+    /// <param name="availableAtUtc">When the row becomes available, also stored as when it occurred.</param>
+    /// <returns>The identity of the row.</returns>
+    protected static async Task<Guid> AddRawRowAsync(IHost instance, string messageType, string payload, DateTime availableAtUtc)
+    {
+        await using var scope = instance.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<InstanceDbContext>();
+        var id = Guid.CreateVersion7();
+
+        // SQLite stores a GUID as uppercase text
+        var storedId = id.ToString().ToUpperInvariant();
+        var stamp = Guid.CreateVersion7().ToString().ToUpperInvariant();
+        await context.Database.ExecuteSqlAsync(
+            $"""INSERT INTO "OutboxMessage" ("Id", "MessageType", "Payload", "OccurredAt", "AvailableAt", "Attempts", "ConcurrencyStamp") VALUES ({storedId}, {messageType}, {payload}, {availableAtUtc}, {availableAtUtc}, {0}, {stamp})""",
+            TestContext.Current.CancellationToken);
+
+        return id;
+    }
+
+    /// <summary>
+    /// Runs an action and returns what it threw.
+    /// </summary>
+    /// <param name="action">The action to run.</param>
+    /// <returns>The exception thrown, or null when the action completed.</returns>
+    protected static async Task<Exception?> RecordAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+    }
+
+    /// <summary>
+    /// Runs an action and returns what it threw.
+    /// </summary>
+    /// <typeparam name="TResult">The result of the action, ignored.</typeparam>
+    /// <param name="action">The action to run.</param>
+    /// <returns>The exception thrown, or null when the action completed.</returns>
+    protected static async Task<Exception?> RecordAsync<TResult>(Func<Task<TResult>> action)
+    {
+        try
+        {
+            await action();
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
     }
 
     /// <summary>
@@ -158,7 +219,7 @@ public abstract class OutboxInstancesTestBase : IDisposable
     /// <returns>The instance, not started.</returns>
     protected async Task<IHost> CreateInstanceAsync(
         Action<OutboxConfig> configure,
-        Action<OutboxOptions<ReviewDbContext>>? configureOptions = null,
+        Action<OutboxOptions<InstanceDbContext>>? configureOptions = null,
         Action<DbContextOptionsBuilder>? configureContext = null,
         bool detectChangesAutomatically = true,
         TimeProvider? time = null,
@@ -168,8 +229,8 @@ public abstract class OutboxInstancesTestBase : IDisposable
         builder.Services.AddSingleton(time ?? Time);
         builder.Services.AddSingleton(Hooks);
         builder.Services.AddSingleton<ILoggerProvider>(Logger);
-        builder.Services.AddSingleton(new ReviewContextSettings(detectChangesAutomatically));
-        builder.Services.AddDbContext<ReviewDbContext>(options =>
+        builder.Services.AddSingleton(new InstanceContextSettings(detectChangesAutomatically));
+        builder.Services.AddDbContext<InstanceDbContext>(options =>
         {
             options.UseSqlite($"Data Source={_databasePath}");
             if (interceptor is not null)
@@ -179,7 +240,7 @@ public abstract class OutboxInstancesTestBase : IDisposable
 
             configureContext?.Invoke(options);
         });
-        builder.AddOutbox<ReviewDbContext>(
+        builder.AddOutbox<InstanceDbContext>(
             options =>
             {
                 // The instances share one clock unless a test gives one its own, so a lease ends exactly when it says
@@ -192,7 +253,7 @@ public abstract class OutboxInstancesTestBase : IDisposable
         _instances.Add(instance);
 
         await using var scope = instance.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ReviewDbContext>().Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+        await scope.ServiceProvider.GetRequiredService<InstanceDbContext>().Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
 
         return instance;
     }
@@ -200,9 +261,9 @@ public abstract class OutboxInstancesTestBase : IDisposable
     /// <summary>
     /// The context of every instance.
     /// </summary>
-    protected sealed class ReviewDbContext : DbContext
+    protected sealed class InstanceDbContext : DbContext
     {
-        public ReviewDbContext(DbContextOptions<ReviewDbContext> options, ReviewContextSettings settings)
+        public InstanceDbContext(DbContextOptions<InstanceDbContext> options, InstanceContextSettings settings)
             : base(options)
         {
             ChangeTracker.AutoDetectChangesEnabled = settings.DetectChangesAutomatically;
@@ -218,26 +279,26 @@ public abstract class OutboxInstancesTestBase : IDisposable
     /// How the context of an instance tracks its entities, set in its constructor as an application would.
     /// </summary>
     /// <param name="DetectChangesAutomatically">The value of <see cref="Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker.AutoDetectChangesEnabled"/>.</param>
-    protected sealed record ReviewContextSettings(bool DetectChangesAutomatically);
+    protected sealed record InstanceContextSettings(bool DetectChangesAutomatically);
 
     /// <summary>
     /// What the handlers of every instance record and do.
     /// </summary>
-    protected sealed class ReviewHandlerHooks
+    protected sealed class InstanceHandlerHooks
     {
         public ConcurrentQueue<string> Handled { get; } = [];
 
         public Func<string, CancellationToken, Task> OnHandleAsync { get; set; } = static (_, _) => Task.CompletedTask;
     }
 
-    protected sealed record ReviewMessage(string Text) : IOutboxMessage
+    protected sealed record InstanceMessage(string Text) : IOutboxMessage
     {
-        public static OutboxMessageType MessageType => "review.message.v1";
+        public static OutboxMessageType MessageType => "instance.message.v1";
     }
 
-    protected sealed class ReviewMessageHandler(ReviewHandlerHooks hooks) : IOutboxMessageHandler<ReviewMessage>
+    protected sealed class InstanceMessageHandler(InstanceHandlerHooks hooks) : IOutboxMessageHandler<InstanceMessage>
     {
-        public async Task HandleAsync(ReviewMessage message, CancellationToken cancellationToken)
+        public async Task HandleAsync(InstanceMessage message, CancellationToken cancellationToken)
         {
             hooks.Handled.Enqueue(message.Text);
             await hooks.OnHandleAsync(message.Text, cancellationToken);

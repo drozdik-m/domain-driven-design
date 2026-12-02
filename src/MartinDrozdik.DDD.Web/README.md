@@ -715,6 +715,8 @@ await context.SaveChangesAsync(cancellationToken); // the row and the aggregate,
 2. `AddOnSaveAsync()` writes the file, tracks the row and cancels that removal message.
 3. If the second save never happens (errors somewhere), the lease message removes the file.
 
+Keep the upload out of any transaction, such as `BeginTransaction()`, a `TransactionScope` or a unit-of-work pipeline.
+
 The grace period starts at `PrepareUpload()`. Make it longer than your slowest upload plus DB transaction overhead.
 
 Deleting works the same way:
