@@ -2,6 +2,7 @@ using System.Text;
 using MartinDrozdik.DDD.Blobs;
 using MartinDrozdik.DDD.Blobs.Checksums;
 using MartinDrozdik.DDD.Blobs.Errors;
+using MartinDrozdik.DDD.Blobs.Exceptions;
 using MartinDrozdik.DDD.Blobs.Models;
 using MartinDrozdik.DDD.Blobs.Signatures;
 using MartinDrozdik.DDD.Blobs.Stores;
@@ -12,6 +13,7 @@ using MartinDrozdik.DDD.Web.Outbox.Models;
 using MartinDrozdik.DDD.Web.Tests.App;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace MartinDrozdik.DDD.Web.Tests.Blobs;
 
@@ -470,6 +472,36 @@ public class BlobStorageTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task A_refused_file_logs_its_first_bytes_as_hexadecimal_with_the_declared_type_and_extension()
+    {
+        // Arrange
+        // A line break in the content must not start a forged log line
+        const string content = "<html>\nINFO fake entry\n<body>not a pdf at all, really</body></html>";
+        using var app = new TestedWebAppBuilder(testOutputHelper)
+            .WithInMemoryBlobStore()
+            .WithTestingLogger(out var logger)
+            .WithServices(services => services.Configure<BlobContainerOptions>(
+                TestBlobContainers.Invoices,
+                options => options.ContentSignatures = ContentSignature.Common))
+            .Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var expectedHeader = Convert.ToHexString(Encoding.UTF8.GetBytes(content), 0, BlobContentMismatchException.HeaderLength);
+
+        // Act
+        var result = await storage.UploadAsync(context, CreateRequest(originalFileName: "Invoice.PDF", content: content));
+
+        // Assert
+        result.IsFailure();
+        var entry = Assert.Single(logger.At(LogLevel.Warning), e => e.Message.Contains("refused the upload", StringComparison.Ordinal));
+        Assert.Contains(expectedHeader, entry.Message, StringComparison.Ordinal);
+        Assert.Contains("application/pdf", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("extension pdf", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', entry.Message);
+    }
+
+    [Fact]
     public async Task An_empty_file_declared_as_a_type_with_a_signature_is_refused()
     {
         // Arrange
@@ -582,6 +614,210 @@ public class BlobStorageTests(ITestOutputHelper testOutputHelper)
         // Assert
         result.IsSuccess();
         Assert.Equal("application/pdf", result.Value.ContentType.Value);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_whose_request_was_changed_after_it_was_prepared_is_refused_by_the_allow_list()
+    {
+        // Arrange
+        // BlobUpload is a public record, so the request PrepareUpload checked is not necessarily the one written
+        using var app = new TestedWebAppBuilder(testOutputHelper)
+            .WithInMemoryBlobStore()
+            .WithServices(services => services.Configure<BlobContainerOptions>(
+                TestBlobContainers.Invoices,
+                options => options.AllowedExtensions = new HashSet<string>(StringComparer.Ordinal) { "pdf" }))
+            .Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var upload = storage.PrepareUpload(context, CreateRequest());
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var changed = upload.Value with { Request = upload.Value.Request with { OriginalFileName = "invoice.html" } };
+
+        // Act
+        var result = await storage.AddOnSaveAsync(context, changed, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsFailure();
+        Assert.Equal(BlobErrorCodes.BlobTypeNotAllowed, result.Error.Code);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_whose_content_type_was_changed_after_it_was_prepared_is_refused_before_anything_is_written()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper)
+            .WithInMemoryBlobStore()
+            .WithServices(services => services.Configure<BlobContainerOptions>(
+                TestBlobContainers.Invoices,
+                options => options.AllowedContentTypes = new HashSet<string>(StringComparer.Ordinal) { "application/pdf" }))
+            .Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var upload = storage.PrepareUpload(context, CreateRequest());
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var changed = upload.Value with { Request = upload.Value.Request with { ContentType = "text/html" } };
+
+        // Act
+        var result = await storage.AddOnSaveAsync(context, changed, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsFailure();
+        Assert.Equal(BlobErrorCodes.BlobTypeNotAllowed, result.Error.Code);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_whose_key_was_moved_to_another_container_is_refused_before_anything_is_written()
+    {
+        // Arrange
+        // The other container would apply its own limits to a request checked against the limits of the first
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var upload = storage.PrepareUpload(context, CreateRequest(container: TestBlobContainers.Invoices));
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var changed = upload.Value with { Key = BlobKey.Create(TestBlobContainers.Avatars, upload.Value.Key.Id) };
+
+        // Act
+        var write = () => storage.AddOnSaveAsync(context, changed, TestContext.Current.CancellationToken);
+
+        // Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(write);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_whose_request_was_moved_to_another_container_is_refused_before_anything_is_written()
+    {
+        // Arrange
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var upload = storage.PrepareUpload(context, CreateRequest(container: TestBlobContainers.Invoices));
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var changed = upload.Value with { Request = upload.Value.Request with { Container = TestBlobContainers.Avatars } };
+
+        // Act
+        var write = () => storage.AddOnSaveAsync(context, changed, TestContext.Current.CancellationToken);
+
+        // Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(write);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_moved_whole_to_another_container_is_refused_because_its_cleanup_removes_the_first()
+    {
+        // Arrange
+        // The key and the request agree, but cancelling the cleanup would leave nothing to remove the content at the new address
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var upload = storage.PrepareUpload(context, CreateRequest(container: TestBlobContainers.Invoices));
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var changed = upload.Value with
+        {
+            Key = BlobKey.Create(TestBlobContainers.Avatars, upload.Value.Key.Id),
+            Request = upload.Value.Request with { Container = TestBlobContainers.Avatars },
+        };
+
+        // Act
+        var write = () => storage.AddOnSaveAsync(context, changed, TestContext.Current.CancellationToken);
+
+        // Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(write);
+        Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task Writing_an_upload_that_carries_the_cleanup_of_another_upload_is_refused_and_keeps_that_cleanup()
+    {
+        // Arrange
+        // Cancelling the cleanup of the other upload would leave its content behind for good
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var first = storage.PrepareUpload(context, CreateRequest());
+        var second = storage.PrepareUpload(context, CreateRequest());
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var changed = first.Value with { Cleanup = second.Value.Cleanup };
+
+        // Act
+        var write = () => storage.AddOnSaveAsync(context, changed, TestContext.Current.CancellationToken);
+
+        // Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(write);
+        Assert.Equal(0, store.Count);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var cleanups = await context.Set<OutboxMessage>().AsNoTracking().Select(m => m.Id).ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(second.Value.Cleanup.Id, cleanups);
+        Assert.Contains(first.Value.Cleanup.Id, cleanups);
+    }
+
+    [Fact]
+    public async Task An_upload_prepared_in_one_context_is_written_through_another()
+    {
+        // Arrange
+        // The second context has not tracked the cleanup, so it is read from the database to be checked
+        using var app = new TestedWebAppBuilder(testOutputHelper).WithInMemoryBlobStore().Build();
+        BlobUpload upload;
+        using (var prepareScope = app.Services.CreateScope())
+        {
+            var prepareContext = prepareScope.ServiceProvider.GetRequiredService<TestDbContext>();
+            var prepareStorage = prepareScope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+            upload = prepareStorage.PrepareUpload(prepareContext, CreateRequest()).Value;
+            await prepareContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+
+        // Act
+        var result = await storage.AddOnSaveAsync(context, upload, TestContext.Current.CancellationToken);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        result.IsSuccess();
+        Assert.Equal(1, await context.Set<Blob>().AsNoTracking().CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await context.Set<OutboxMessage>().AsNoTracking().CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_long_original_file_name_cut_to_fit_its_column_keeps_the_extension_the_allow_list_accepted()
+    {
+        // Arrange
+        // The allow-list checks the sanitized name, which keeps the last extension when it is shortened.
+        // Cut at its column length as plain text, the original name would end in ".html".
+        using var app = new TestedWebAppBuilder(testOutputHelper)
+            .WithInMemoryBlobStore()
+            .WithServices(services => services.Configure<BlobContainerOptions>(
+                TestBlobContainers.Invoices,
+                options => options.AllowedExtensions = new HashSet<string>(StringComparer.Ordinal) { "pdf" }))
+            .Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var originalFileName = new string('a', 255) + ".html.pdf";
+
+        // Act
+        var result = await storage.UploadAsync(context, CreateRequest(originalFileName: originalFileName));
+
+        // Assert
+        // A download offered under the original name must not change the type the allow-list accepted
+        result.IsSuccess();
+        Assert.Equal(".pdf", Path.GetExtension(result.Value.OriginalFileName));
     }
 
     /// <summary>

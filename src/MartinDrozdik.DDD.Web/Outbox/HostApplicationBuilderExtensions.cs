@@ -5,6 +5,7 @@ using MartinDrozdik.DDD.Web.Outbox.Interceptors;
 using MartinDrozdik.DDD.Web.Outbox.Options;
 using MartinDrozdik.DDD.Web.Outbox.Registries;
 using MartinDrozdik.DDD.Web.Outbox.Retention;
+using MartinDrozdik.DDD.Web.Outbox.Serialization;
 using MartinDrozdik.DDD.Web.RecurringTasks;
 using MartinDrozdik.DDD.Web.RecurringTasks.Options;
 using Microsoft.EntityFrameworkCore;
@@ -118,6 +119,7 @@ public static class HostApplicationBuilderExtensions
 
         // Stateless: the caller passes the context to track in
         builder.Services.AddSingleton<IOutbox<TDbContext>, Outbox<TDbContext>>();
+        builder.Services.AddSingleton<OutboxPayloadDeserializer<TDbContext>>();
         builder.Services.AddScoped<IOutboxProcessor<TDbContext>, OutboxProcessor<TDbContext>>();
 
         // Registered whether or not the built-in dispatch task is used, so the interceptor always has something to trigger.

@@ -6,9 +6,11 @@ using MartinDrozdik.DDD.Blobs.Outbox;
 using MartinDrozdik.DDD.Blobs.Stores;
 using MartinDrozdik.DDD.Errors;
 using MartinDrozdik.DDD.Outbox;
+using MartinDrozdik.DDD.Outbox.Exceptions;
 using MartinDrozdik.DDD.Results;
 using MartinDrozdik.DDD.Web.Blobs.Options;
 using MartinDrozdik.DDD.Web.Outbox.Models;
+using MartinDrozdik.DDD.Web.Outbox.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,6 +25,7 @@ namespace MartinDrozdik.DDD.Web.Blobs;
 /// <param name="outbox">Delivers every removal of content: after a delete commits, or after an upload is not completed in time.</param>
 /// <param name="containers">The registered containers; nothing is stored in any other.</param>
 /// <param name="containerOptions">The configured behaviour of each container.</param>
+/// <param name="deserializer">Reads back the removal an upload names, to check it removes that upload.</param>
 /// <param name="timeProvider">Tells the time a blob was catalogued, and whether it has expired.</param>
 /// <param name="logger">Records the drift that was tolerated.</param>
 internal sealed class BlobStorage<TDbContext>(
@@ -30,6 +33,7 @@ internal sealed class BlobStorage<TDbContext>(
     IOutbox<TDbContext> outbox,
     BlobContainerRegistry containers,
     IOptionsMonitor<BlobContainerOptions> containerOptions,
+    OutboxPayloadDeserializer<TDbContext> deserializer,
     TimeProvider timeProvider,
     ILogger<BlobStorage<TDbContext>> logger) : IBlobStorage<TDbContext>
     where TDbContext : DbContext
@@ -72,7 +76,21 @@ internal sealed class BlobStorage<TDbContext>(
 
         var request = upload.Request;
         var key = upload.Key;
+
+        // Validate the upload still writes into the container of its request
+        // BlobUpload is a public record, so it may have been changed since PrepareUpload
+        if (key.Container != request.Container)
+        {
+            throw new InvalidOperationException($"The upload to '{key.Path}' was prepared for container '{request.Container}'. Pass the {nameof(BlobUpload)} {nameof(PrepareUpload)} returned, unchanged.");
+        }
+
         var options = GetContainerOptions(key.Container);
+
+        // Validate content again, the request may have been changed since PrepareUpload
+        if (CheckAllowedContent(request.ContentType, BlobName.FromFileName(request.OriginalFileName), options) is { } refusal)
+        {
+            return Result.Failure<Blob, Error>(refusal);
+        }
 
         // Validate a cleanup is not still pending insertion
         // Without a saved cleanup, an error / rollback would leave the content behind
@@ -80,6 +98,10 @@ internal sealed class BlobStorage<TDbContext>(
         {
             throw new InvalidOperationException($"The upload to '{key.Path}' is not saved yet. Save the context after {nameof(PrepareUpload)} and before {nameof(AddOnSaveAsync)}.");
         }
+
+        // Validate the cleanup removes this upload
+        // Cancelling the removal of another blob would leave its content behind
+        await EnsureCorrectCleanupTicketAsync(context, upload.Cleanup, key, cancellationToken);
 
         // Find signatures for the content type, if any
         var signatures = options.ContentSignatures?.Where(s => s.MediaType == request.ContentType).ToList();
@@ -217,6 +239,53 @@ internal sealed class BlobStorage<TDbContext>(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Checks that the cleanup of an upload is the removal of its own content.
+    /// </summary>
+    /// <remarks>
+    /// A cleanup that is gone is let through: its removal already started, and <see cref="AddOnSaveAsync"/> reports the upload as reclaimed once it fails to cancel it.
+    /// </remarks>
+    /// <param name="context">The caller's context.</param>
+    /// <param name="cleanup">The ticket the upload carries.</param>
+    /// <param name="key">The address the upload writes to.</param>
+    /// <param name="cancellationToken">Cancelled when the caller gives up.</param>
+    /// <exception cref="InvalidOperationException">The ticket names a message that is not the <see cref="DeleteBlobMessage"/> of <paramref name="key"/>.</exception>
+    private async Task EnsureCorrectCleanupTicketAsync(TDbContext context, OutboxTicket cleanup, BlobKey key, CancellationToken cancellationToken)
+    {
+        var message = await context.Set<OutboxMessage>()
+            .AsNoTracking()
+            .Where(m => m.Id == cleanup.Id)
+            .Select(m => new { m.MessageType, m.Payload })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (message is null)
+        {
+            return;
+        }
+
+        if (message.MessageType != DeleteBlobMessage.MessageType || !RemovesKey(message.Payload, key))
+        {
+            throw new InvalidOperationException($"The cleanup of the upload to '{key.Path}' is outbox message {cleanup.Id}, which does not remove that upload. Pass the {nameof(BlobUpload)} {nameof(PrepareUpload)} returned, unchanged.");
+        }
+    }
+
+    /// <summary>
+    /// Decides whether a stored payload is the <see cref="DeleteBlobMessage"/> of a key, read the way the outbox delivers it.
+    /// </summary>
+    /// <param name="payload">The stored payload.</param>
+    /// <param name="key">The address the upload writes to.</param>
+    /// <returns>True when the payload removes <paramref name="key"/>; false when it removes another address or is not a <see cref="DeleteBlobMessage"/> at all.</returns>
+    private bool RemovesKey(OutboxPayload payload, BlobKey key)
+    {
+        try
+        {
+            return deserializer.Deserialize<DeleteBlobMessage>(payload) == DeleteBlobMessage.For(key);
+        }
+        catch (OutboxException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

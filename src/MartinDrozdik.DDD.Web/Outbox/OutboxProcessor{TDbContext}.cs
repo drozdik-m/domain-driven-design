@@ -3,6 +3,7 @@ using MartinDrozdik.DDD.Extensions;
 using MartinDrozdik.DDD.Web.Outbox.Models;
 using MartinDrozdik.DDD.Web.Outbox.Options;
 using MartinDrozdik.DDD.Web.Outbox.Registries;
+using MartinDrozdik.DDD.Web.Outbox.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ namespace MartinDrozdik.DDD.Web.Outbox;
 /// <param name="registry">The message types of this outbox; nothing else is read, claimed or delivered.</param>
 /// <param name="scopeFactory">Creates the scope each handler is resolved from.</param>
 /// <param name="options">Options driving batching, leases, retries and serialization.</param>
+/// <param name="deserializer">Reads each payload back into its message before the handler gets it.</param>
 /// <param name="timeProvider">Source of the current instant.</param>
 /// <param name="logger">Logger for delivery outcomes.</param>
 internal sealed class OutboxProcessor<TDbContext>(
@@ -26,6 +28,7 @@ internal sealed class OutboxProcessor<TDbContext>(
     OutboxRegistry<TDbContext> registry,
     IServiceScopeFactory scopeFactory,
     IOptions<OutboxOptions<TDbContext>> options,
+    OutboxPayloadDeserializer<TDbContext> deserializer,
     TimeProvider timeProvider,
     ILogger<OutboxProcessor<TDbContext>> logger) : IOutboxProcessor<TDbContext>
     where TDbContext : DbContext
@@ -379,7 +382,7 @@ internal sealed class OutboxProcessor<TDbContext>(
         var scope = scopeFactory.CreateAsyncScope();
         try
         {
-            await registration.Dispatch(scope.ServiceProvider, message.Payload, options.Value.SerializerOptions, cancellationToken);
+            await registration.Dispatch(scope.ServiceProvider, message.Payload, deserializer, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

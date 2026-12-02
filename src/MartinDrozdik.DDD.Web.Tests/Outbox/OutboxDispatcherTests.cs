@@ -4,6 +4,7 @@ using MartinDrozdik.DDD.Outbox.Exceptions;
 using MartinDrozdik.DDD.Web.Outbox.Dispatch;
 using MartinDrozdik.DDD.Web.Outbox.Models;
 using MartinDrozdik.DDD.Web.Outbox.Options;
+using MartinDrozdik.DDD.Web.Outbox.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,7 +25,7 @@ public class OutboxDispatcherTests
 
         // Act
         var exception = await Assert.ThrowsAsync<OutboxException>(() =>
-            OutboxDispatcher<ReadableMessage>.DispatchAsync(services, new OutboxPayload("not json at all"), s_serializerOptions, TestContext.Current.CancellationToken));
+            OutboxDispatcher<ReadableMessage>.DispatchAsync(services, new OutboxPayload("not json at all"), new OutboxPayloadDeserializer(s_serializerOptions), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<JsonException>(exception.InnerException);
@@ -40,7 +41,7 @@ public class OutboxDispatcherTests
 
         // Act
         var exception = await Assert.ThrowsAsync<OutboxException>(() =>
-            OutboxDispatcher<UncreatableMessage>.DispatchAsync(services, new OutboxPayload("""{"text":"hello"}"""), s_serializerOptions, TestContext.Current.CancellationToken));
+            OutboxDispatcher<UncreatableMessage>.DispatchAsync(services, new OutboxPayload("""{"text":"hello"}"""), new OutboxPayloadDeserializer(s_serializerOptions), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<NotSupportedException>(exception.InnerException);
@@ -56,7 +57,7 @@ public class OutboxDispatcherTests
 
         // Act
         var exception = await Assert.ThrowsAsync<OutboxException>(() =>
-            OutboxDispatcher<CollidingMessage>.DispatchAsync(services, new OutboxPayload("""{"url":"https://a.example"}"""), s_serializerOptions, TestContext.Current.CancellationToken));
+            OutboxDispatcher<CollidingMessage>.DispatchAsync(services, new OutboxPayload("""{"url":"https://a.example"}"""), new OutboxPayloadDeserializer(s_serializerOptions), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsType<InvalidOperationException>(exception.InnerException);
@@ -80,7 +81,7 @@ public class OutboxDispatcherTests
 
         // Act
         var exception = await Assert.ThrowsAsync<OutboxException>(() =>
-            OutboxDispatcher<OptionalMessage>.DispatchAsync(services, new OutboxPayload(payload), serializerOptions, TestContext.Current.CancellationToken));
+            OutboxDispatcher<OptionalMessage>.DispatchAsync(services, new OutboxPayload(payload), new OutboxPayloadDeserializer(serializerOptions), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<JsonException>(exception.InnerException);
@@ -98,7 +99,7 @@ public class OutboxDispatcherTests
 
         // Act
         var exception = await Assert.ThrowsAsync<OutboxException>(() =>
-            OutboxDispatcher<PropertyMessage>.DispatchAsync(services, new OutboxPayload(payload), serializerOptions, TestContext.Current.CancellationToken));
+            OutboxDispatcher<PropertyMessage>.DispatchAsync(services, new OutboxPayload(payload), new OutboxPayloadDeserializer(serializerOptions), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.IsAssignableFrom<JsonException>(exception.InnerException);
@@ -117,7 +118,7 @@ public class OutboxDispatcherTests
         var serializerOptions = new OutboxOptions<DbContext>().SerializerOptions;
 
         // Act
-        await OutboxDispatcher<OptionalMessage>.DispatchAsync(services, new OutboxPayload(payload), serializerOptions, TestContext.Current.CancellationToken);
+        await OutboxDispatcher<OptionalMessage>.DispatchAsync(services, new OutboxPayload(payload), new OutboxPayloadDeserializer(serializerOptions), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(handler.Handled);
@@ -134,7 +135,7 @@ public class OutboxDispatcherTests
         var serializerOptions = new OutboxOptions<DbContext>().SerializerOptions;
 
         // Act
-        await OutboxDispatcher<PropertyMessage>.DispatchAsync(services, new OutboxPayload("""{"Text":"a"}"""), serializerOptions, TestContext.Current.CancellationToken);
+        await OutboxDispatcher<PropertyMessage>.DispatchAsync(services, new OutboxPayload("""{"Text":"a"}"""), new OutboxPayloadDeserializer(serializerOptions), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("a", handler.Handled?.Text);
@@ -154,7 +155,7 @@ public class OutboxDispatcherTests
 
         // Act
         var payload = JsonSerializer.Serialize(message, serializerOptions);
-        await OutboxDispatcher<OptionalMessage>.DispatchAsync(services, new OutboxPayload(payload), serializerOptions, TestContext.Current.CancellationToken);
+        await OutboxDispatcher<OptionalMessage>.DispatchAsync(services, new OutboxPayload(payload), new OutboxPayloadDeserializer(serializerOptions), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal("""{"Note":"a","Count":42,"Kind":"Second"}""", payload);
