@@ -6,11 +6,13 @@ using MartinDrozdik.DDD.Blobs.Models;
 using MartinDrozdik.DDD.Blobs.Stores;
 using MartinDrozdik.DDD.Testing.Blobs;
 using MartinDrozdik.DDD.Testing.Outbox;
+using MartinDrozdik.DDD.Web.Blobs;
 using MartinDrozdik.DDD.Web.Blobs.Options;
 using MartinDrozdik.DDD.Web.Outbox.Models;
 using MartinDrozdik.DDD.Web.Tests.App;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -178,6 +180,90 @@ public class BlobOrphanTests(ITestOutputHelper testOutputHelper)
         // Assert
         // The content that did arrive is removed at once, since nothing will ever point at it
         await Assert.ThrowsAsync<BlobUploadReclaimedException>(upload);
+        Assert.Equal(0, store.Count);
+        Assert.Equal(0, await CountMessagesAsync(context));
+    }
+
+    [Fact]
+    public async Task A_reclaimed_upload_whose_content_cannot_be_deleted_is_logged_as_an_error_naming_its_key()
+    {
+        // Arrange
+        // The cleanup runs before the last byte arrives, and the store is down when the upload notices
+        var time = new FakeTimeProvider(s_initialTime);
+        using var app = new TestedWebAppBuilder(testOutputHelper)
+            .WithFakeTime(time)
+            .WithInMemoryBlobStore()
+            .WithTestingLogger(out var logger)
+            .Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = (InMemoryBlobStore)scope.ServiceProvider.GetRequiredService<IBlobStore>();
+        var gracePeriod = GracePeriod(scope);
+        BlobKey? key = null;
+        var request = CreateRequest() with
+        {
+            Content = new InterruptedStream(Encoding.UTF8.GetBytes("hello"), async () =>
+            {
+                time.Advance(gracePeriod + TimeSpan.FromMinutes(1));
+                await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
+                store.FailOn(key!, new BlobException("The store is down."));
+            }),
+        };
+        var upload = storage.PrepareUpload(context, request);
+        key = upload.Value.Key;
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var addOnSave = () => storage.AddOnSaveAsync(context, upload.Value, TestContext.Current.CancellationToken);
+
+        // Assert
+        // Nothing is saved behind the caller's back: the log is the only thing left pointing at the content
+        await Assert.ThrowsAsync<BlobUploadReclaimedException>(addOnSave);
+        var error = Assert.Single(logger.From(typeof(BlobStorage<>).Namespace!).FindAll(entry => entry.Level == LogLevel.Error));
+        Assert.Contains(key.Path, error.Message, StringComparison.Ordinal);
+        Assert.IsType<BlobException>(error.Exception);
+        Assert.Equal(0, await CountMessagesAsync(context));
+    }
+
+    [Fact]
+    public async Task A_reclaimed_upload_whose_caller_gave_up_after_the_write_still_has_its_content_removed()
+    {
+        // Arrange
+        // The client disconnects right after the last byte was written, which cancels the caller's token
+        var time = new FakeTimeProvider(s_initialTime);
+        using var giveUp = new CancellationTokenSource();
+        using var app = new TestedWebAppBuilder(testOutputHelper)
+            .WithFakeTime(time)
+            .WithInMemoryBlobStore()
+            .WithServices(services =>
+            {
+                services.AddSingleton(provider => new InMemoryBlobStore(provider.GetRequiredService<TimeProvider>()));
+                services.AddSingleton<IBlobStore>(provider => new CancelAfterWriteBlobStore(provider.GetRequiredService<InMemoryBlobStore>(), giveUp));
+            })
+            .Build();
+        using var scope = app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage<TestDbContext>>();
+        var store = scope.ServiceProvider.GetRequiredService<InMemoryBlobStore>();
+        var gracePeriod = GracePeriod(scope);
+        var request = CreateRequest() with
+        {
+            Content = new InterruptedStream(Encoding.UTF8.GetBytes("hello"), async () =>
+            {
+                time.Advance(gracePeriod + TimeSpan.FromMinutes(1));
+                await app.ProcessOutboxAsync<TestDbContext>(TestContext.Current.CancellationToken);
+            }),
+        };
+        var upload = storage.PrepareUpload(context, request);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var addOnSave = () => storage.AddOnSaveAsync(context, upload.Value, giveUp.Token);
+
+        // Assert
+        await Assert.ThrowsAsync<BlobUploadReclaimedException>(addOnSave);
+        Assert.True(giveUp.IsCancellationRequested);
         Assert.Equal(0, store.Count);
         Assert.Equal(0, await CountMessagesAsync(context));
     }
@@ -388,6 +474,41 @@ public class BlobOrphanTests(ITestOutputHelper testOutputHelper)
 
             return base.ReadAsync(buffer, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// A store that cancels the caller's token once the content is written, the way a client that disconnects does.
+    /// </summary>
+    /// <param name="inner">The store that keeps the content.</param>
+    /// <param name="giveUp">The source of the caller's token.</param>
+    private sealed class CancelAfterWriteBlobStore(InMemoryBlobStore inner, CancellationTokenSource giveUp) : IBlobStore
+    {
+        /// <inheritdoc />
+        public async Task<BlobWriteReceipt> WriteAsync(BlobKey key, Stream content, BlobWriteOptions options, CancellationToken cancellationToken)
+        {
+            var receipt = await inner.WriteAsync(key, content, options, cancellationToken);
+            await giveUp.CancelAsync();
+            return receipt;
+        }
+
+        /// <inheritdoc />
+        public Task<Stream?> OpenReadAsync(BlobKey key, CancellationToken cancellationToken) => inner.OpenReadAsync(key, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<BlobStoreEntry?> GetEntryAsync(BlobKey key, CancellationToken cancellationToken) => inner.GetEntryAsync(key, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<bool> ExistsAsync(BlobKey key, CancellationToken cancellationToken) => inner.ExistsAsync(key, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<bool> DeleteAsync(BlobKey key, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return inner.DeleteAsync(key, cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public Task<bool> CopyAsync(BlobKey source, BlobKey destination, CancellationToken cancellationToken) => inner.CopyAsync(source, destination, cancellationToken);
     }
 
     /// <summary>

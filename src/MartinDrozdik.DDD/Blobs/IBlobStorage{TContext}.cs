@@ -1,4 +1,5 @@
 using MartinDrozdik.DDD.Blobs.Errors;
+using MartinDrozdik.DDD.Blobs.Exceptions;
 using MartinDrozdik.DDD.Blobs.Models;
 using MartinDrozdik.DDD.Blobs.Stores;
 using MartinDrozdik.DDD.Errors;
@@ -67,7 +68,7 @@ public interface IBlobStorage<TContext>
     /// <param name="cancellationToken">Cancelled when the caller gives up.</param>
     /// <returns>The catalogued blob, or an <see cref="Error"/> when the content was refused.</returns>
     /// <exception cref="InvalidOperationException">The removal scheduled by <see cref="PrepareUpload"/> is not saved yet, or a transaction is open on the context or in <see cref="System.Transactions.Transaction.Current"/>, so it may not be committed.</exception>
-    /// <exception cref="Exceptions.BlobUploadReclaimedException">The grace period ran out before the content was written, so its removal already started.</exception>
+    /// <exception cref="BlobUploadReclaimedException">The grace period ran out before the content was written, so its removal already started. The content written so far is deleted at once; there is nothing to save.</exception>
     /// <example>
     /// <code>
     /// var upload = blobStorage.PrepareUpload(context, request);

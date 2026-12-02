@@ -19,6 +19,9 @@ internal static partial class BlobLogging
     [LoggerMessage(Level = LogLevel.Warning, Message = "Blob storage abandoned the upload to {BlobKey}: it outlasted the grace period and its content was removed.")]
     internal static partial void LogUploadReclaimed(ILogger logger, string blobKey);
 
+    [LoggerMessage(Level = LogLevel.Error, Message = "Blob storage could not delete the content of the reclaimed upload to {BlobKey}. Nothing points at it: remove it by hand.")]
+    internal static partial void LogReclaimedContentOrphaned(ILogger logger, Exception exception, string blobKey);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Blob storage let go of {Count} expired blobs someone else removed or changed first; any still expired are swept again later.")]
     internal static partial void LogExpiredAlreadyRemoved(ILogger logger, int count);
 
