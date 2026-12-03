@@ -6,6 +6,7 @@ on:
     branches: [ main ]
 env:
   DOTNET_VERSION: '11.0.x'
+  TARGET_FRAMEWORK: 'net11.0' # must match <TargetFramework> in the test projects
   SOLUTION_PATH: './src/MartinDrozdik.DDD.slnx'
   MODELS_PROJECT: './src/MartinDrozdik.DDD/MartinDrozdik.DDD.csproj'
   MODELS_PROJECT_TESTS: './src/MartinDrozdik.DDD.Tests/MartinDrozdik.DDD.Tests.csproj'
@@ -77,16 +78,16 @@ jobs:
         include:
           - project_name: "Models"
             path: './src/MartinDrozdik.DDD.Tests/MartinDrozdik.DDD.Tests.csproj'
-            executable: 'src/MartinDrozdik.DDD.Tests/bin/Release/net10.0/MartinDrozdik.DDD.Tests'
+            project: 'MartinDrozdik.DDD.Tests'
           - project_name: "Options"
             path: './src/MartinDrozdik.DDD.Options.Tests/MartinDrozdik.DDD.Options.Tests.csproj'
-            executable: 'src/MartinDrozdik.DDD.Options.Tests/bin/Release/net10.0/MartinDrozdik.DDD.Options.Tests'
+            project: 'MartinDrozdik.DDD.Options.Tests'
           - project_name: "Web"
             path: './src/MartinDrozdik.DDD.Web.Tests/MartinDrozdik.DDD.Web.Tests.csproj'
-            executable: 'src/MartinDrozdik.DDD.Web.Tests/bin/Release/net10.0/MartinDrozdik.DDD.Web.Tests'
+            project: 'MartinDrozdik.DDD.Web.Tests'
           - project_name: "Demo"
             path: './src/MartinDrozdik.DDD.Demo.Tests/MartinDrozdik.DDD.Demo.Tests.csproj'
-            executable: 'src/MartinDrozdik.DDD.Demo.Tests/bin/Release/net10.0/MartinDrozdik.DDD.Demo.Tests'
+            project: 'MartinDrozdik.DDD.Demo.Tests'
 
     steps:
     - name: Checkout code
@@ -108,7 +109,7 @@ jobs:
 
     # Required for xUnit runnner
     - name: Make test binary executable
-      run: chmod +x ${{ matrix.executable }}
+      run: chmod +x src/${{ matrix.project }}/bin/Release/${{ env.TARGET_FRAMEWORK }}/${{ matrix.project }}
       
     - name: Run model tests
       run: dotnet test --project ${{ matrix.path }} --no-build --configuration Release --verbosity normal --results-directory ./TestResults --report-xunit-trx --report-xunit-trx-filename ${{ matrix.project_name }}-results.trx
