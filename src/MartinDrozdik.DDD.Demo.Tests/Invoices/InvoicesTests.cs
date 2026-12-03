@@ -101,13 +101,10 @@ public class InvoicesTests
                 Name = Guid.NewGuid().ToString(),
                 DateOfBirth = DateTimeOffset.UtcNow.AddYears(-25),
             },
-            Issuer = new CreateInvoiceDraftCommandRequest.CreateInvoiceDraftCommandRequest_issuer()
+            Issuer = new CreateInvoiceDraftCommandPerson()
             {
-                CreateInvoiceDraftCommandPerson = new CreateInvoiceDraftCommandPerson()
-                {
-                    Name = Guid.NewGuid().ToString(),
-                    DateOfBirth = DateTimeOffset.UtcNow.AddYears(-40),
-                },
+                Name = Guid.NewGuid().ToString(),
+                DateOfBirth = DateTimeOffset.UtcNow.AddYears(-40),
             },
         };
 
@@ -127,8 +124,8 @@ public class InvoicesTests
         Assert.Multiple(
             () => Assert.Equal(request.Recipient.Name, invoice.Recipient.FullName),
             () => Assert.Equal(request.Recipient.DateOfBirth, invoice.Recipient.DateOfBirth),
-            () => Assert.Equal(request.Issuer.CreateInvoiceDraftCommandPerson.Name, invoice.Issuer.FullName),
-            () => Assert.Equal(request.Issuer.CreateInvoiceDraftCommandPerson.DateOfBirth, invoice.Issuer.DateOfBirth),
+            () => Assert.Equal(request.Issuer.Name, invoice.Issuer.FullName),
+            () => Assert.Equal(request.Issuer.DateOfBirth, invoice.Issuer.DateOfBirth),
             () => Assert.Equal(InvoiceState.Draft, invoice.State));
     }
 }

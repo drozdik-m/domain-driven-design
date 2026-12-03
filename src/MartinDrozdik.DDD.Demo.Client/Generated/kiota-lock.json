@@ -1,8 +1,8 @@
 {
-  "descriptionHash": "453C69BA0B640E4FF0FE05A9DE80FF7B93ECC72FF9F017D0AFCAC0B62EC55C863BAB39554A4DD0554F8F50769183FF13C1DF99444ECEC62AB10F3D857DF5DA8E",
+  "descriptionHash": "92A5BBABEDDC77F5831863BF51F84B3281A0702A46166E625F22D0F3B431A118970975AF7A4ACE2E2B27EB13423F35DC5AAE5B4B3FD061C95F9C3FBAB08D9F60",
   "descriptionLocation": "../../MartinDrozdik.DDD.Demo/OpenApi/DemoApi.json",
   "lockFileVersion": "1.0.0",
-  "kiotaVersion": "1.29.0",
+  "kiotaVersion": "1.39.0",
   "clientClassName": "DddClient",
   "typeAccessModifier": "Public",
   "clientNamespaceName": "MartinDrozdik.DDD.Demo.Client.Generated",
@@ -30,5 +30,6 @@
   ],
   "includePatterns": [],
   "excludePatterns": [],
-  "disabledValidationRules": []
+  "disabledValidationRules": [],
+  "allowedExternalOrigins": []
 }
