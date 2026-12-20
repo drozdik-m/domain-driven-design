@@ -42,6 +42,6 @@ public static class CurrencyFormatExtensions
         const string suffix = " Kč";
         suffix.AsSpan().CopyTo(buffer[written..]);
 
-        return new string(buffer[.. (written + suffix.Length)]);
+        return new string(buffer[..(written + suffix.Length)]);
     }
 }

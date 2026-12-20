@@ -330,9 +330,10 @@ public class BlobRegistrationTests
         using var host = builder.Build();
 
         // Act
-        await host.StartAsync(TestContext.Current.CancellationToken);
+        var exception = await Record.ExceptionAsync(() => host.StartAsync(TestContext.Current.CancellationToken));
 
         // Assert
+        Assert.Null(exception);
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 

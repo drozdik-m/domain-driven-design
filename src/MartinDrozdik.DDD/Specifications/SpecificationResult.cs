@@ -29,7 +29,7 @@ public readonly struct SpecificationResult
     /// <summary>
     /// Gets a satisfied result.
     /// </summary>
-    public static SpecificationResult Satisfied { get; } = new();
+    public static SpecificationResult Satisfied { get; }
 
     /// <summary>
     /// Gets a value indicating whether the specification is satisfied.

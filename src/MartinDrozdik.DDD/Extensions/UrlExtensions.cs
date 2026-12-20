@@ -169,7 +169,7 @@ public static class UrlExtensions
             'þ' => "th",
 
             // Default: remove unknown international characters
-            _ => string.Empty
+            _ => string.Empty,
         };
     }
 }

@@ -203,7 +203,9 @@ public class OutboxDispatcherTests
 
         public string Text { get; init; } = string.Empty;
 
+#pragma warning disable S1144 // Unused private types or members should be removed - the JSON deserializer sets it
         public string? Note { get; init; }
+#pragma warning restore S1144
     }
 
     private sealed class RecordingHandler<TMessage> : IOutboxMessageHandler<TMessage>

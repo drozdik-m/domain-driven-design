@@ -96,11 +96,11 @@ public class InitializableEnumerationTests
         public static readonly TestEnum Value2 = new(nameof(Value2));
 
         public static List<TestEnum> Values { get; } = [
-                Value1,
-                Value2,
-                new ("Value3"),
-                new ("Value4")
-            ];
+            Value1,
+            Value2,
+            new("Value3"),
+            new("Value4"),
+        ];
     }
 
     private class TestEnumWithWellKnown(EnumerationName name) : InitializableEnumeration<TestEnumWithWellKnown>(name)
