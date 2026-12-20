@@ -15,7 +15,7 @@ namespace MartinDrozdik.DDD.Results;
 /// <seealso cref="UnitResult{E}"/>
 public readonly struct Result<T, E> : IResult<T, E>, IEquatable<Result<T, E>>
 {
-    // TODO (C# 15 / .NET 11, GA expected November 2026): revisit modelling this as a union type.
+    // C# 15 / .NET 11 (GA expected November 2026): revisit modelling this as a union type.
     // Declaring `union Result<T, E>` over a success case and a failure case would buy
     // compiler-verified exhaustive matching and retire the hand-written guards below. The catch
     // is storage: a declared union compiles to a struct whose only field is an object reference,

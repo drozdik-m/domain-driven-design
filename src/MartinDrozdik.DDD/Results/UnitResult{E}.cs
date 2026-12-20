@@ -14,7 +14,7 @@ namespace MartinDrozdik.DDD.Results;
 /// <seealso cref="Result{T, E}"/>
 public readonly struct UnitResult<E> : IUnitResult<E>, IEquatable<UnitResult<E>>
 {
-    // TODO (C# 15 / .NET 11): the union-type note in Result{T,E}.cs applies here too
+    // C# 15 / .NET 11: the union-type note in Result{T,E}.cs applies here too
     private readonly E? _error;
 
     /// <summary>

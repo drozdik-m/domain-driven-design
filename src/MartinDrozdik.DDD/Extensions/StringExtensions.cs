@@ -134,7 +134,6 @@ public static class StringExtensions
             return text;
         }
 
-        // TODO more efficient approach (skip to around the end?)
         // Count the appropriate length in UTF-16 code units
         var length = 0;
         while (length < maxLength)

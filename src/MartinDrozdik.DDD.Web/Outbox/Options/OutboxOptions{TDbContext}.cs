@@ -6,8 +6,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace MartinDrozdik.DDD.Web.Outbox.Options;
 
-// TODO maybe make standalone IValidateAppOptions to remove duplicate validation logic in OutboxOptionsValidation
-
 /// <summary>
 /// Behaviour of the outbox over <typeparamref name="TDbContext"/>, configured in code with
 /// <see cref="HostApplicationBuilderExtensions.AddOutbox{TDbContext}(IHostApplicationBuilder, Action{OutboxOptions{TDbContext}}, Action{OutboxConfig})"/>.
