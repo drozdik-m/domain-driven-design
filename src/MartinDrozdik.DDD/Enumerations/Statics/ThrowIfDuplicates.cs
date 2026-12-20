@@ -2,9 +2,9 @@ using MartinDrozdik.DDD.Enumerations;
 
 namespace MartinDrozdik.DDD.Models.Enumerations.Statics;
 
-/// <summary>
-/// Static methods for enumeration members.
-/// </summary>
+/// <content>
+/// Guards against enumeration members that share a name.
+/// </content>
 internal static partial class EnumerationMembers
 {
     /// <summary>

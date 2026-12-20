@@ -4,9 +4,9 @@ using MartinDrozdik.DDD.Results;
 
 namespace MartinDrozdik.DDD.Models.Enumerations.Statics;
 
-/// <summary>
-/// Static methods for enumeration members.
-/// </summary>
+/// <content>
+/// Reads an optional enumeration member by its name.
+/// </content>
 internal static partial class EnumerationMembers
 {
     /// <summary>

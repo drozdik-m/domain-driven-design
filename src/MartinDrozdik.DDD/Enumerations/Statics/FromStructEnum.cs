@@ -4,9 +4,9 @@ using MartinDrozdik.DDD.Extensions;
 
 namespace MartinDrozdik.DDD.Models.Enumerations.Statics;
 
-/// <summary>
-/// Static methods for enumeration members.
-/// </summary>
+/// <content>
+/// Maps a .NET <see cref="Enum"/> value to its enumeration member.
+/// </content>
 internal static partial class EnumerationMembers
 {
     /// <summary>
