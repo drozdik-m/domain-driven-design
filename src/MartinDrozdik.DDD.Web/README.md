@@ -86,6 +86,7 @@ Automatic conversion of DDD exceptions to HTTP responses:
 - `ValidationException` (FluentValidation) → 400 Bad Request
 - `BusinessNotFoundException` → 404 Not Found
 - `BusinessRuleException` → 500 Internal Server Error, via the catch-all handler rather than a dedicated one
+- Database cannot be reached → 503 Service Unavailable with `Retry-After: 5`
 - Anything else → 500 Internal Server Error
 
 In **development, you get detailed info** — stack traces and exception details.
@@ -101,6 +102,21 @@ app.UseExceptionHandler();
 ```
 
 Your domain layer throws exceptions. The middleware translates them. You don't touch HTTP in your business logic.
+
+Database-down handler:
+
+```csharp
+public sealed class SqlServerUnavailableDetector : IDatabaseUnavailableDetector
+{
+    private static readonly HashSet<int> ConnectionErrorNumbers = [-2, 2, 53, 4060, 10061, 18456, 40613];
+
+    public bool IsUnavailable(Exception exception)
+        => exception is SqlException sql
+            && sql.Errors.Cast<SqlError>().Any(error => ConnectionErrorNumbers.Contains(error.Number));
+}
+
+builder.Services.AddDatabaseUnavailableDetector<SqlServerUnavailableDetector>();
+```
 
 ### Database Setup
 

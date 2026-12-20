@@ -19,4 +19,14 @@ internal static class ExceptionMessages
     /// General and safe message for unexpected exceptions. Used in production and other non-development environments.
     /// </summary>
     public const string UnexpectedExceptionDetail = "An unexpected server error occurred.";
+
+    /// <summary>
+    /// Title of a problem details response sent when the database cannot be reached.
+    /// </summary>
+    public const string DatabaseUnavailableTitle = "The service is temporarily unavailable.";
+
+    /// <summary>
+    /// Detail of a problem details response sent when the database cannot be reached.
+    /// </summary>
+    public const string DatabaseUnavailableDetail = "A temporary database failure stopped the request. Try again in a moment.";
 }

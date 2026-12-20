@@ -85,7 +85,12 @@ Converts DDD exceptions to RFC 7807 HTTP responses. Domain layer throws; middlew
 | `BusinessNotFoundException` | **404 Not Found** | `BusinessNotFoundExceptionHandler` |
 | `ValidationException` (FluentValidation) | 400 Bad Request | `ValidationExceptionHandler` |
 | `BusinessRuleException` | 500 Internal Server Error | `GlobalExceptionHandler` (no dedicated handler) |
+| Database cannot be reached (`RetryLimitExceededException` or an `IDatabaseUnavailableDetector` match, anywhere in the inner-exception chain) | 503 Service Unavailable + `Retry-After: 5` | `DatabaseUnavailableExceptionHandler` |
 | Anything else | 500 Internal Server Error | `GlobalExceptionHandler` |
+
+`DbException.IsTransient` is ignored on purpose: Npgsql sets it for deadlocks and serialization failures, which are
+not an unreachable database. Register a detector that matches only your provider's connection errors:
+`builder.Services.AddDatabaseUnavailableDetector<SqlServerUnavailableDetector>()`.
 
 Handlers are tried in that order, so the two `BusinessRuleException` subclasses must be registered ahead of
 the base type — `AddAppErrorHandling()` already does this.

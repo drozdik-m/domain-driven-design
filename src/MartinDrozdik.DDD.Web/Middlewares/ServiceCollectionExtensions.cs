@@ -3,6 +3,7 @@ using MartinDrozdik.DDD.Exceptions;
 using MartinDrozdik.DDD.Web.Middlewares.Exceptions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace MartinDrozdik.DDD.Web.Middlewares;
 
@@ -20,6 +21,7 @@ public static class ServiceCollectionExtensions
     /// <item><see cref="BusinessNotFoundException"/></item>
     /// <item><see cref="BusinessRuleException"/></item>
     /// <item><see cref="ValidationException"/></item>
+    /// <item>An unreachable database, see <see cref="DatabaseUnavailableExceptionHandler"/></item>
     /// <item><see cref="Exception"/></item>
     /// </list>
     /// </summary>
@@ -31,6 +33,21 @@ public static class ServiceCollectionExtensions
             .AddExceptionHandler<BusinessRuleValidationExceptionHandler>()
             .AddExceptionHandler<BusinessNotFoundExceptionHandler>()
             .AddExceptionHandler<ValidationExceptionHandler>()
+            .AddExceptionHandler<DatabaseUnavailableExceptionHandler>()
             .AddExceptionHandler<GlobalExceptionHandler>();
+    }
+
+    /// <summary>
+    /// Adds an <see cref="IDatabaseUnavailableDetector"/> that <see cref="DatabaseUnavailableExceptionHandler"/> asks.
+    /// </summary>
+    /// <typeparam name="TDetector">The detector, registered as a singleton.</typeparam>
+    /// <param name="serviceCollection">The <see cref="IServiceCollection"/> to extend.</param>
+    /// <returns>Updated <see cref="IServiceCollection"/>.</returns>
+    public static IServiceCollection AddDatabaseUnavailableDetector<TDetector>(this IServiceCollection serviceCollection)
+        where TDetector : class, IDatabaseUnavailableDetector
+    {
+        serviceCollection.TryAddEnumerable(ServiceDescriptor.Singleton<IDatabaseUnavailableDetector, TDetector>());
+
+        return serviceCollection;
     }
 }
