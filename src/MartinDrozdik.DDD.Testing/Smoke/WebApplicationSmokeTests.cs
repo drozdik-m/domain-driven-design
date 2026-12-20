@@ -113,16 +113,16 @@ public abstract class WebApplicationSmokeTests<TProgram>(TestedAppBuilder<TProgr
     /// Smoke test to verify that all options configured with ValidateOnStart() are valid.
     /// </summary>
     [Fact]
-    public void All_options_are_valid()
+    public async Task All_options_are_valid()
     {
         // Arrange
         using var factory = factoryBuilder.Build();
-        var validator = factory.Services.GetRequiredService<IStartupValidator>();
+        var validator = factory.Services.GetRequiredService<IAsyncStartupValidator>();
 
         // Act & Assert
         // Runs all IValidateOptions<T> registrations that used ValidateOnStart().
         // Throws OptionsValidationException with all failures if anything is invalid.
-        validator.Validate();
+        await validator.ValidateAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>

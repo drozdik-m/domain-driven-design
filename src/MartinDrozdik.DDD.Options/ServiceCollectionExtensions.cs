@@ -15,7 +15,7 @@ public static class ServiceCollectionExtensions
     /// <remarks>
     /// Validation is registered with <c>ValidateOnStart</c>, which the generic host runs for you.
     /// Code that builds a bare <see cref="IServiceProvider"/> without a host must resolve
-    /// <see cref="IStartupValidator"/> and call <see cref="IStartupValidator.Validate"/> itself.
+    /// <see cref="IAsyncStartupValidator"/> and await <see cref="IAsyncStartupValidator.ValidateAsync(CancellationToken)"/> itself.
     /// </remarks>
     /// <typeparam name="TOptions">The type of registered options.</typeparam>
     /// <param name="services">Where the options are registered.</param>
@@ -39,7 +39,7 @@ public static class ServiceCollectionExtensions
     /// <remarks>
     /// Validation is registered with <c>ValidateOnStart</c>, which the generic host runs for you.
     /// Code that builds a bare <see cref="IServiceProvider"/> without a host must resolve
-    /// <see cref="IStartupValidator"/> and call <see cref="IStartupValidator.Validate"/> itself.
+    /// <see cref="IAsyncStartupValidator"/> and await <see cref="IAsyncStartupValidator.ValidateAsync(CancellationToken)"/> itself.
     /// </remarks>
     /// <typeparam name="TOptions">The type of registered options.</typeparam>
     /// <param name="services">Where the options are registered.</param>

@@ -71,16 +71,17 @@ public class ServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public void Add_validated_app_options_accepts_valid_configuration()
+    public async Task Add_validated_app_options_accepts_valid_configuration()
     {
         // Arrange
         const string value = "Hello there";
         var provider = BuildProvider(
             services => services.AddValidatedAppOptions<TestOptions>(),
             ("Test:Abc:SomeString", value));
+        var validator = provider.GetRequiredService<IAsyncStartupValidator>();
 
         // Act
-        var exception = Record.Exception(provider.GetRequiredService<IStartupValidator>().Validate);
+        var exception = await Record.ExceptionAsync(() => validator.ValidateAsync(TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Null(exception);
@@ -88,29 +89,31 @@ public class ServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public void Add_validated_app_options_rejects_invalid_configuration()
+    public async Task Add_validated_app_options_rejects_invalid_configuration()
     {
         // Arrange
         var provider = BuildProvider(services => services.AddValidatedAppOptions<TestOptions>());
+        var validator = provider.GetRequiredService<IAsyncStartupValidator>();
 
         // Act
-        var validator = provider.GetRequiredService<IStartupValidator>();
+        var exception = await Record.ExceptionAsync(() => validator.ValidateAsync(TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Throws<OptionsValidationException>(validator.Validate);
+        Assert.IsType<OptionsValidationException>(exception);
     }
 
     [Fact]
-    public void Add_validated_app_options_rejects_invalid_nested_configuration()
+    public async Task Add_validated_app_options_rejects_invalid_nested_configuration()
     {
         // Arrange
         var provider = BuildProvider(services => services.AddValidatedAppOptions<ComposedTestOptions>());
+        var validator = provider.GetRequiredService<IAsyncStartupValidator>();
 
         // Act
-        var validator = provider.GetRequiredService<IStartupValidator>();
+        var exception = await Record.ExceptionAsync(() => validator.ValidateAsync(TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Throws<OptionsValidationException>(validator.Validate);
+        Assert.IsType<OptionsValidationException>(exception);
     }
 
     /// <summary>

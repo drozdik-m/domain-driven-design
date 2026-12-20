@@ -63,7 +63,7 @@ var db = builder.Configuration.GetRequiredValidatedOptions<DatabaseOptions>();
 ```
 
 `ValidateOnStart` is executed by the generic host. Code that builds a bare `ServiceProvider` without a host must
-resolve `IStartupValidator` and call `Validate()` itself.
+resolve `IAsyncStartupValidator` and await `ValidateAsync()` itself.
 
 ## Reference
 
