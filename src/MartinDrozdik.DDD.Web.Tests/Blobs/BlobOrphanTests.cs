@@ -368,7 +368,7 @@ public class BlobOrphanTests(ITestOutputHelper testOutputHelper)
         await using var transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var exception = await Record.ExceptionAsync(() => storage.UploadAsync(context, CreateRequest()));
+        var exception = await Record.ExceptionAsync(async () => _ = await storage.UploadAsync(context, CreateRequest()));
 
         // Assert
         Assert.IsType<InvalidOperationException>(exception);
@@ -391,7 +391,7 @@ public class BlobOrphanTests(ITestOutputHelper testOutputHelper)
         Exception? exception;
         using (new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
         {
-            exception = await Record.ExceptionAsync(() => storage.AddOnSaveAsync(context, upload.Value, TestContext.Current.CancellationToken));
+            exception = await Record.ExceptionAsync(async () => _ = await storage.AddOnSaveAsync(context, upload.Value, TestContext.Current.CancellationToken));
         }
 
         // Assert

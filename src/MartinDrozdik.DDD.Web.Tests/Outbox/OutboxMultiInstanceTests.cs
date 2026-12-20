@@ -1223,10 +1223,10 @@ public sealed class OutboxMultiInstanceTests : OutboxInstancesTestBase
 
     private sealed class NewInstanceMessageHandler(InstanceHandlerHooks hooks) : IOutboxMessageHandler<NewInstanceMessage>
     {
-        public async Task HandleAsync(NewInstanceMessage message, CancellationToken cancellationToken)
+        public Task HandleAsync(NewInstanceMessage message, CancellationToken cancellationToken)
         {
             hooks.Handled.Enqueue($"new:{message.Text}");
-            await hooks.OnHandleAsync($"new:{message.Text}", cancellationToken);
+            return hooks.OnHandleAsync($"new:{message.Text}", cancellationToken);
         }
     }
 }

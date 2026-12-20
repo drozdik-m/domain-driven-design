@@ -298,10 +298,10 @@ public abstract class OutboxInstancesTestBase : IDisposable
 
     protected sealed class InstanceMessageHandler(InstanceHandlerHooks hooks) : IOutboxMessageHandler<InstanceMessage>
     {
-        public async Task HandleAsync(InstanceMessage message, CancellationToken cancellationToken)
+        public Task HandleAsync(InstanceMessage message, CancellationToken cancellationToken)
         {
             hooks.Handled.Enqueue(message.Text);
-            await hooks.OnHandleAsync(message.Text, cancellationToken);
+            return hooks.OnHandleAsync(message.Text, cancellationToken);
         }
     }
 }

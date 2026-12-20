@@ -27,7 +27,18 @@ public static class WebApplicationExtensions
                 app.Logger.LogInformation("Ensuring database for {DbContext} is deleted.", typeof(T).GetReadableName());
             }
 
-            await app.ExecuteContextOperationAsync<T>(e => e.Database.EnsureDeletedAsync());
+            var deleted = await app.ExecuteContextOperationAsync<T, bool>(e => e.Database.EnsureDeletedAsync());
+            if (app.Logger.IsEnabled(LogLevel.Information))
+            {
+                if (deleted)
+                {
+                    app.Logger.LogInformation("Database for {DbContext} was deleted.", typeof(T).GetReadableName());
+                }
+                else
+                {
+                    app.Logger.LogInformation("Database for {DbContext} did not exist.", typeof(T).GetReadableName());
+                }
+            }
         }
 #pragma warning disable S2139 // Exceptions should be either logged or rethrown but not both
         catch (Exception e)
@@ -54,7 +65,18 @@ public static class WebApplicationExtensions
                 app.Logger.LogInformation("Ensuring database for {DbContext} is created.", typeof(T).GetReadableName());
             }
 
-            await app.ExecuteContextOperationAsync<T>(e => e.Database.EnsureCreatedAsync());
+            var created = await app.ExecuteContextOperationAsync<T, bool>(e => e.Database.EnsureCreatedAsync());
+            if (app.Logger.IsEnabled(LogLevel.Information))
+            {
+                if (created)
+                {
+                    app.Logger.LogInformation("Database for {DbContext} was created.", typeof(T).GetReadableName());
+                }
+                else
+                {
+                    app.Logger.LogInformation("Database for {DbContext} already existed.", typeof(T).GetReadableName());
+                }
+            }
         }
 #pragma warning disable S2139 // Exceptions should be either logged or rethrown but not both
         catch (Exception e)
@@ -106,5 +128,22 @@ public static class WebApplicationExtensions
         using var dbContext = context.ServiceProvider.GetService<T>()
             ?? throw new InvalidOperationException($"DbContext of type {typeof(T).GetReadableName()} is not registered in the service provider.");
         await operation(dbContext);
+    }
+
+    /// <summary>
+    /// Execute operation with a <see cref="DbContext"/> from the service provider and return its result.
+    /// </summary>
+    /// <typeparam name="T">Type of the <see cref="DbContext"/>.</typeparam>
+    /// <typeparam name="TResult">Type of the result of the operation.</typeparam>
+    /// <param name="app">The <see cref="WebApplication"/> where the <see cref="DbContext"/> is located.</param>
+    /// <param name="operation">The operation to execute.</param>
+    /// <returns>The result of <paramref name="operation"/>.</returns>
+    private static async Task<TResult> ExecuteContextOperationAsync<T, TResult>(this WebApplication app, Func<T, Task<TResult>> operation)
+        where T : DbContext
+    {
+        await using var context = app.Services.CreateAsyncScope();
+        using var dbContext = context.ServiceProvider.GetService<T>()
+            ?? throw new InvalidOperationException($"DbContext of type {typeof(T).GetReadableName()} is not registered in the service provider.");
+        return await operation(dbContext);
     }
 }
