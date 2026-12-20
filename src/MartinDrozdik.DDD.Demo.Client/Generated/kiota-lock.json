@@ -30,6 +30,8 @@
   ],
   "includePatterns": [],
   "excludePatterns": [],
-  "disabledValidationRules": [],
+  "disabledValidationRules": [
+    "NoServerEntry"
+  ],
   "allowedExternalOrigins": []
 }
