@@ -24,7 +24,7 @@ public static class WebApplicationExtensions
     /// <list type="bullet">
     ///     <item>Request/Response Logging Middleware</item>
     ///     <item>Exception Handler Middleware</item>
-    ///     <item>Health Check Endpoints</item>
+    ///     <item>Health Check Endpoints, reachable without authentication unless <see cref="WebApplicationOptions.AnonymousHealthChecks"/> is turned off</item>
     /// </list>
     /// </summary>
     /// <param name="app">The <see cref="WebApplication"/> to extend.</param>
@@ -44,7 +44,12 @@ public static class WebApplicationExtensions
         // * Should be definitely before exception handlers
         app.UseMiddleware<RequestResponseLoggingMiddleware>();
         app.UseExceptionHandler();
-        app.MapAppHealthChecks();
+        var healthChecks = app.MapAppHealthChecks();
+        if (options.AnonymousHealthChecks)
+        {
+            healthChecks.AllowAnonymous();
+        }
+
         if (app.Environment.IsDevelopment() || app.Environment.IsTesting())
         {
             app.UseHttpLogging();

@@ -28,7 +28,7 @@ public static class HostApplicationBuilderExtensions
         // 10 seconds is reasonable for most health checks
         builder.Services.AddRequestTimeouts(
             configure: static timeouts =>
-                timeouts.AddPolicy("HealthChecks", TimeSpan.FromSeconds(5)));
+                timeouts.AddPolicy(WebApplicationExtensions.HealthChecksTimeoutPolicy, TimeSpan.FromSeconds(5)));
 
         // Basic liveness check - just confirms the app process is running and can respond
         // This is intentionally simple - it should NOT check dependencies

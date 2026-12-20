@@ -16,6 +16,7 @@ public record WebApplicationOptions
     {
         UseOpenTelemetry = true,
         UseStaticFilePathProvider = true,
+        AnonymousHealthChecks = true,
     };
 
     /// <summary>
@@ -27,4 +28,10 @@ public record WebApplicationOptions
     /// Gets a value indicating whether to use <see cref="Telemetry.HostApplicationBuilderExtensions.AddAppOpenTelemetry{TBuilder}(TBuilder)"/>.
     /// </summary>
     public bool UseOpenTelemetry { get; init; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="WebApplicationExtensions.UseAppMiddlewares(Microsoft.AspNetCore.Builder.WebApplication, WebApplicationOptions)"/>
+    /// lets the health check endpoints be reached without authentication.
+    /// </summary>
+    public bool AnonymousHealthChecks { get; init; } = true;
 }

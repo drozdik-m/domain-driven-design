@@ -208,6 +208,19 @@ builder.AddAppHealthChecks(checks =>
 app.MapAppHealthChecks();
 ```
 
+`MapAppHealthChecks()` returns the `RouteGroupBuilder` holding all three endpoints, so conventions apply to every one
+of them. It adds no authorization metadata of its own: under a fallback policy that requires sign-in, probes get 401.
+
+- `UseAppMiddlewares()` adds `AllowAnonymous()` to the group unless `WebApplicationOptions.AnonymousHealthChecks`
+  is `false`. Probes carry no credentials, and the default response is only `Healthy`, `Degraded` or `Unhealthy`.
+- An app that composes its pipeline by hand maps them itself and decides:
+
+```csharp
+app.MapAppHealthChecks().AllowAnonymous();
+```
+
+The request-timeout policy name is `WebApplicationExtensions.HealthChecksTimeoutPolicy` (`"HealthChecks"`).
+
 ### Recurring Tasks
 
 Background work on a schedule, without writing a `BackgroundService`. Implement `IRecurringTask` and register it:

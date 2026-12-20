@@ -180,10 +180,16 @@ builder.AddAppHealthChecks(checks =>
     // Add more checks as needed
 });
 
-app.MapAppHealthChecks(); // Registers /health/live and /health/ready
+app.MapAppHealthChecks(); // Registers /health, /health/live and /health/ready
 ```
 
 Timeouts are configured. Todd says "it just works".
+
+Mapping them yourself? `MapAppHealthChecks()` returns the endpoint group, so add whatever conventions you like:
+
+```csharp
+app.MapAppHealthChecks().AllowAnonymous();
+```
 
 ### Mediator
 
