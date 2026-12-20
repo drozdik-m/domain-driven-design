@@ -112,6 +112,7 @@ public abstract class WebApplicationSmokeTests<TProgram>(TestedAppBuilder<TProgr
     /// <summary>
     /// Smoke test to verify that all options configured with ValidateOnStart() are valid.
     /// </summary>
+    /// <returns><see cref="Task"/>.</returns>
     [Fact]
     public async Task All_options_are_valid()
     {
