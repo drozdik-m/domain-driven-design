@@ -13,6 +13,8 @@ namespace MartinDrozdik.DDD.Web.Middlewares.Exceptions;
 /// see <see cref="ExceptionHandler.GetSafeExceptionDetail(Exception)"/>.
 /// </para>
 /// </summary>
+/// <param name="environment">The host environment.</param>
+/// <param name="logger">The logger for handled exceptions.</param>
 public class GlobalExceptionHandler(
     IHostEnvironment environment,
     ILogger<GlobalExceptionHandler> logger) : ExceptionHandler(environment)

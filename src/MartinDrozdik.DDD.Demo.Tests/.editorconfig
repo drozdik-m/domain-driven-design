@@ -4,3 +4,6 @@ dotnet_diagnostic.SA1600.severity = none
 
 # S3881: "IDisposable" should be implemented correctly
 dotnet_diagnostic.S3881.severity = none
+
+# SA1611: Element parameters should be documented (test-class constructors only receive xUnit fixtures)
+dotnet_diagnostic.SA1611.severity = none

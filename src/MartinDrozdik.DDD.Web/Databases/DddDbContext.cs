@@ -7,6 +7,7 @@ namespace MartinDrozdik.DDD.Web.Databases;
 /// <summary>
 /// A DbContext that provides common operations for handling DDD entities and aggregates.
 /// </summary>
+/// <param name="options">The options for this context.</param>
 public class DddDbContext(DbContextOptions options) : DbContext(options)
 {
     /// <inheritdoc />

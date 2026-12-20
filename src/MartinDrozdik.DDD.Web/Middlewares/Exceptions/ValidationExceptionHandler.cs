@@ -9,6 +9,8 @@ namespace MartinDrozdik.DDD.Web.Middlewares.Exceptions;
 /// <summary>
 /// Catches FluentValidations' <see cref="ValidationException"/> and converts it to proper HTTP response.
 /// </summary>
+/// <param name="environment">The host environment.</param>
+/// <param name="logger">The logger for handled exceptions.</param>
 public class ValidationExceptionHandler(
     IHostEnvironment environment,
     ILogger<ValidationExceptionHandler> logger) : ExceptionHandler(environment)

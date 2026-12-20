@@ -8,6 +8,8 @@ namespace MartinDrozdik.DDD.Web.Middlewares.Exceptions;
 /// <summary>
 /// Catches <see cref="BusinessRuleValidationException"/> and converts it to proper HTTP response.
 /// </summary>
+/// <param name="environment">The host environment.</param>
+/// <param name="logger">The logger for handled exceptions.</param>
 public class BusinessRuleValidationExceptionHandler(
     IHostEnvironment environment,
     ILogger<BusinessRuleValidationExceptionHandler> logger) : ExceptionHandler(environment)
