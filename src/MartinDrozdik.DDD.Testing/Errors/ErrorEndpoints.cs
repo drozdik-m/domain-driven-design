@@ -14,6 +14,16 @@ namespace MartinDrozdik.DDD.Testing.Errors;
 public static class ErrorEndpoints
 {
     /// <summary>
+    /// The code of the <see cref="BusinessRuleException"/> the business-rule endpoint throws.
+    /// </summary>
+    public const string BusinessRuleCode = "QualityTestingBusinessRule";
+
+    /// <summary>
+    /// The code of the <see cref="BusinessRuleValidationException"/> the business-rule-validation endpoint throws.
+    /// </summary>
+    public const string BusinessRuleValidationCode = "QualityTestingBusinessRuleValidation";
+
+    /// <summary>
     /// Gets the base path of the error endpoints. Should be unique to avoid conflicts with actual app endpoints.
     /// </summary>
     public static string BasePath => "v1/quality-testing-error-path-that-wont-conflict";
@@ -72,7 +82,7 @@ public static class ErrorEndpoints
             Details =
             [
                 new ExceptionDetail("Error1", "This is error message 1"),
-                new ExceptionDetail("Error2", "This is error message 2")
+                new ExceptionDetail("Error2", "This is error message 2"),
             ],
         };
     }
@@ -81,10 +91,11 @@ public static class ErrorEndpoints
     {
         throw new BusinessRuleException("This is a general exception")
         {
+            Code = BusinessRuleCode,
             Details =
             [
                 new ExceptionDetail("Error1", "This is error message 1"),
-                new ExceptionDetail("Error2", "This is error message 2")
+                new ExceptionDetail("Error2", "This is error message 2"),
             ],
         };
     }
@@ -93,10 +104,11 @@ public static class ErrorEndpoints
     {
         throw new BusinessRuleValidationException("This is a general exception")
         {
+            Code = BusinessRuleValidationCode,
             Details =
             [
                 new ExceptionDetail("Error1", "This is error message 1"),
-                new ExceptionDetail("Error2", "This is error message 2")
+                new ExceptionDetail("Error2", "This is error message 2"),
             ],
         };
     }

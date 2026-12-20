@@ -1,5 +1,4 @@
 using MartinDrozdik.DDD.Blobs;
-using MartinDrozdik.DDD.Blobs.Errors;
 using MartinDrozdik.DDD.Blobs.Signatures;
 
 namespace MartinDrozdik.DDD.Web.Blobs.Options;

@@ -141,7 +141,7 @@ public class KiotaErrorsTests(ITestOutputHelper testOutputHelper)
         Assert.NotNull(error1Value);
         Assert.NotNull(error2Value);
         Assert.Multiple(
-            () => Assert.Equal("NotEmptyValidator: This is error message 1 ", error1Value.GetValue()),
-            () => Assert.Equal("NotEmptyValidator: This is error message 2 ", error2Value.GetValue()));
+            () => Assert.Equal("This is error message 1", error1Value.GetValue()),
+            () => Assert.Equal("This is error message 2", error2Value.GetValue()));
     }
 }

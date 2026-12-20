@@ -31,6 +31,6 @@ public class BusinessRuleValidationExceptionHandler(
                 errors: validationException.DetailsDictionary,
                 detail: GetExceptionDetail(exception),
                 title: ExceptionMessages.ValidationExceptionTitle,
-                extensions: GetExtensionData()));
+                extensions: GetExtensionData(validationException)));
     }
 }

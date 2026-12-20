@@ -1,4 +1,6 @@
-﻿namespace MartinDrozdik.DDD.Exceptions;
+﻿using MartinDrozdik.DDD.Errors;
+
+namespace MartinDrozdik.DDD.Exceptions;
 
 /// <summary>
 /// Represents errors that occured within business rules.
@@ -30,6 +32,11 @@ public class BusinessRuleException : Exception
         : base(message, innerException)
     {
     }
+
+    /// <summary>
+    /// Gets the code type of the underlying error, if any.
+    /// </summary>
+    public ErrorCode? Code { get; init; }
 
     /// <summary>
     /// Gets the details of the business rule violation.

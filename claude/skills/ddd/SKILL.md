@@ -511,6 +511,16 @@ var error = new ErrorBuilder()
 throw error.ToBusinessRuleException();
 ```
 
+Each piece of information is its own detail; never glue a code and a message into one value with `:` or similar.
+The code travels on its own: `ToBusinessRuleException()`, `ToValidationException()` and the `Build…Exception()`
+shortcuts copy `Error.Code` to `BusinessRuleException.Code`, so callers read `exception.Code` instead of parsing
+details, and the web handlers send it as the `code` member of the problem details.
+
+`GetError()` / `TryGetError()` / `GetException()` (FluentValidation failures) produce code `InvalidObject` and one
+detail per failure: `(PropertyName, ErrorMessage)`, so `exception.DetailsDictionary` maps each property to its messages,
+the shape of the `errors` member of validation problem details. The failure's `ErrorCode` is left out. So is the
+attempted value, since it can be personal data.
+
 `ErrorBuilder` also collapses child errors into details, and can terminate straight into a failed result
 instead of an exception:
 

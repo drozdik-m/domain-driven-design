@@ -1,6 +1,5 @@
 using System.Net;
 using MartinDrozdik.DDD.Testing;
-using MartinDrozdik.DDD.Web.Tests.App;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MartinDrozdik.DDD.Web.Tests.Redirects;

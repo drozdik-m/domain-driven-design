@@ -95,6 +95,11 @@ not an unreachable database. Register a detector that matches only your provider
 Handlers are tried in that order, so the two `BusinessRuleException` subclasses must be registered ahead of
 the base type — `AddAppErrorHandling()` already does this.
 
+A `BusinessRuleException` with a `Code` gets a `code` member (`ExceptionHandler.CodeExtension`) in its problem
+details, so clients branch on it without parsing messages. A FluentValidation `ValidationException` answers
+`code: "InvalidObject"`, with each failure's message under its property in `errors` and the failures' codes under
+`errors.Code`.
+
 Development responses add stack traces and exception details. Outside Development, `GlobalExceptionHandler`
 replaces the message of an unexpected exception with a generic text. A `BusinessRuleException` keeps its message
 in every environment, so write that message for the client.

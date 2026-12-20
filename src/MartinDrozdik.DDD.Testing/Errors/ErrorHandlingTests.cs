@@ -1,8 +1,8 @@
 ﻿using System.Net;
-using System.Net.Http.Json;
 using System.Net.Mime;
 using System.Text.Json;
 using FluentValidation;
+using MartinDrozdik.DDD.Errors.WellKnown;
 using MartinDrozdik.DDD.Exceptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -115,7 +115,8 @@ public abstract class ErrorHandlingTests<TProgram>(TestedAppBuilder<TProgram> fa
             () => Assert.Equal(500, problemDetails.Status),
             () => Assert.Equal("This is a general exception", problemDetails.Detail),
             () => Assert.Null(problemDetails.Instance),
-            () => Assert.True(problemDetails.Extensions.ContainsKey("traceId")));
+            () => Assert.True(problemDetails.Extensions.ContainsKey("traceId")),
+            () => Assert.Equal(ErrorEndpoints.BusinessRuleCode, ReadCode(problemDetails)));
 
         var error1 = problemDetails.Extensions["error1"] as JsonElement?;
         var error2 = problemDetails.Extensions["error2"] as JsonElement?;
@@ -163,7 +164,8 @@ public abstract class ErrorHandlingTests<TProgram>(TestedAppBuilder<TProgram> fa
             () => Assert.Equal(400, validationProblemDetails.Status),
             () => Assert.Equal("This is a general exception", validationProblemDetails.Detail),
             () => Assert.Null(validationProblemDetails.Instance),
-            () => Assert.True(validationProblemDetails.Extensions.ContainsKey("traceId")));
+            () => Assert.True(validationProblemDetails.Extensions.ContainsKey("traceId")),
+            () => Assert.Equal(ErrorEndpoints.BusinessRuleValidationCode, ReadCode(validationProblemDetails)));
 
         Assert.True(validationProblemDetails.Errors.ContainsKey("Error1"));
         Assert.True(validationProblemDetails.Errors.ContainsKey("Error2"));
@@ -200,16 +202,16 @@ public abstract class ErrorHandlingTests<TProgram>(TestedAppBuilder<TProgram> fa
             () => Assert.Equal(400, validationProblemDetails.Status),
             () => Assert.Equal($"Validation failed: {Environment.NewLine} -- String1: This is error message 1 Severity: Error{Environment.NewLine} -- String2: This is error message 2 Severity: Error", validationProblemDetails.Detail),
             () => Assert.Null(validationProblemDetails.Instance),
-            () => Assert.True(validationProblemDetails.Extensions.ContainsKey("traceId")));
+            () => Assert.True(validationProblemDetails.Extensions.ContainsKey("traceId")),
+            () => Assert.Equal(ErrorCodes.InvalidObject.Key, ReadCode(validationProblemDetails)));
 
-        Assert.True(validationProblemDetails.Errors.ContainsKey("String1"));
-        Assert.True(validationProblemDetails.Errors.ContainsKey("String2"));
+        Assert.Equal(["String1", "String2"], validationProblemDetails.Errors.Keys.Order());
 
         var error1Value = validationProblemDetails.Errors["String1"].Single();
         var error2Value = validationProblemDetails.Errors["String2"].Single();
         Assert.Multiple(
-            () => Assert.Equal("NotEmptyValidator: This is error message 1 ", error1Value),
-            () => Assert.Equal("NotEmptyValidator: This is error message 2 ", error2Value));
+            () => Assert.Equal("This is error message 1", error1Value),
+            () => Assert.Equal("This is error message 2", error2Value));
     }
 
     /// <inheritdoc />
@@ -227,4 +229,14 @@ public abstract class ErrorHandlingTests<TProgram>(TestedAppBuilder<TProgram> fa
             _factory.Dispose();
         }
     }
+
+    /// <summary>
+    /// Reads the <c>code</c> member, where the error handlers put the code of a <see cref="BusinessRuleException"/>.
+    /// </summary>
+    /// <param name="problemDetails">The problem details of the response.</param>
+    /// <returns>The code, or <see langword="null"/> when the response has none.</returns>
+    private static string? ReadCode(ProblemDetails problemDetails)
+        => problemDetails.Extensions.TryGetValue("code", out var code) && code is JsonElement { ValueKind: JsonValueKind.String } element
+            ? element.GetString()
+            : null;
 }

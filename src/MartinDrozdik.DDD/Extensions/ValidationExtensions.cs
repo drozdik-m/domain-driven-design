@@ -33,7 +33,10 @@ public static class ValidationExtensions
     }
 
     /// <summary>
-    /// Converts a collection of <see cref="ValidationFailure"/> to an <see cref="Error"/>.
+    /// Converts a collection of <see cref="ValidationFailure"/> to an <see cref="Error"/> with the <see cref="ErrorCodes.InvalidObject"/> code.
+    /// <para>
+    /// Each failure becomes one detail.
+    /// </para>
     /// </summary>
     /// <param name="failures">List of failures.</param>
     /// <returns>New <see cref="Error"/>.</returns>
@@ -45,7 +48,7 @@ public static class ValidationExtensions
             : WellKnownErrorMessages.InvariantErrors;
 
         var details = failures
-            .Select(x => new ErrorDetail(x.PropertyName, $"{x.ErrorCode}: {x.ErrorMessage} {x.AttemptedValue?.ToString() ?? "`null`"}"))
+            .Select(x => new ErrorDetail(x.PropertyName, x.ErrorMessage))
             .ToArray();
 
         return new ErrorBuilder()
@@ -77,12 +80,14 @@ public static class ValidationExtensions
         {
             return new BusinessNotFoundException(error.Message, error.Exception)
             {
+                Code = error.Code,
                 Details = error.Details.Select(ToExceptionDetail),
             };
         }
 
         return new BusinessRuleException(error.Message, error.Exception)
         {
+            Code = error.Code,
             Details = error.Details.Select(ToExceptionDetail),
         };
     }
@@ -96,6 +101,7 @@ public static class ValidationExtensions
     {
         return new BusinessRuleValidationException(error.Message, error.Exception)
         {
+            Code = error.Code,
             Details = error.Details.Select(ToExceptionDetail),
         };
     }

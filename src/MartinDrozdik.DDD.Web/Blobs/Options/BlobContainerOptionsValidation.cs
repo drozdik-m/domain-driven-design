@@ -1,4 +1,3 @@
-using MartinDrozdik.DDD.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace MartinDrozdik.DDD.Web.Blobs.Options;
@@ -19,12 +18,12 @@ internal sealed class BlobContainerOptionsValidation : IValidateOptions<BlobCont
         ArgumentNullException.ThrowIfNull(options);
 
         var result = s_validator.Validate(options);
-        if (!result.TryGetError(out var error))
+        if (result.IsValid)
         {
             return ValidateOptionsResult.Success;
         }
 
-        var failures = error.Details.Select(e => $"Failed options validation for the blob container '{name}'.{e.Key} {e.Value}");
+        var failures = result.Errors.Select(e => $"Failed options validation for the blob container '{name}'.{e.PropertyName} {e.ErrorCode}: {e.ErrorMessage} {e.AttemptedValue?.ToString() ?? "`null`"}");
         return ValidateOptionsResult.Fail(failures);
     }
 }

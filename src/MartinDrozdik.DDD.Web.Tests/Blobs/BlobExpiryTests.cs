@@ -2,7 +2,6 @@ using System.Text;
 using MartinDrozdik.DDD.Blobs;
 using MartinDrozdik.DDD.Blobs.Errors;
 using MartinDrozdik.DDD.Testing;
-using MartinDrozdik.DDD.Testing.Blobs;
 using MartinDrozdik.DDD.Web.Tests.App;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;

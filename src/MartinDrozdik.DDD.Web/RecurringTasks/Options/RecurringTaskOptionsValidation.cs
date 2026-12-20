@@ -19,12 +19,12 @@ internal sealed class RecurringTaskOptionsValidation<TTask> : IValidateOptions<R
         ArgumentNullException.ThrowIfNull(options);
 
         var result = s_validator.Validate(options);
-        if (!result.TryGetError(out var error))
+        if (result.IsValid)
         {
             return ValidateOptionsResult.Success;
         }
 
-        var failures = error.Details.Select(e => $"Failed options validation for recurring task {s_taskName}.{e.Key} {e.Value}");
+        var failures = result.Errors.Select(e => $"Failed options validation for recurring task {s_taskName}.{e.PropertyName} {e.ErrorCode}: {e.ErrorMessage} {e.AttemptedValue?.ToString() ?? "`null`"}");
         return ValidateOptionsResult.Fail(failures);
     }
 }

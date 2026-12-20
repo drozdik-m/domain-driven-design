@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using System.Net.Http.Json;
 using System.Text.Json;
 using MartinDrozdik.DDD.Testing.Attributes;
 using Xunit;

@@ -13,8 +13,14 @@ namespace MartinDrozdik.DDD.Web.Middlewares.Exceptions;
 /// <summary>
 /// Base class for exception handlers.
 /// </summary>
+/// <param name="environment">The host environment.</param>
 public abstract class ExceptionHandler(IHostEnvironment environment) : IExceptionHandler
 {
+    /// <summary>
+    /// The problem details member carrying <see cref="BusinessRuleException.Code"/>.
+    /// </summary>
+    public const string CodeExtension = "code";
+
     /// <inheritdoc />
     public abstract ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken);
 
@@ -64,6 +70,24 @@ public abstract class ExceptionHandler(IHostEnvironment environment) : IExceptio
     }
 
     /// <summary>
+    /// Construct extension data for error response.
+    /// Includes trace identifier and, for a <see cref="BusinessRuleException"/> that has one, its <see cref="BusinessRuleException.Code"/>
+    /// as <see cref="CodeExtension"/>.
+    /// </summary>
+    /// <param name="exception">The exception the response is about, if any.</param>
+    /// <returns>Dictionary of key-value data related to the request and the <paramref name="exception"/>'s code.</returns>
+    protected static IDictionary<string, object?> GetExtensionData(Exception? exception)
+    {
+        var extensionData = GetExtensionData();
+        if (exception is BusinessRuleException { Code: { } code })
+        {
+            extensionData[CodeExtension] = code.Key;
+        }
+
+        return extensionData;
+    }
+
+    /// <summary>
     /// Gets error detail. Includes full exception message.
     /// </summary>
     /// <param name="exception">The exception to get detail from.</param>
@@ -93,19 +117,19 @@ public abstract class ExceptionHandler(IHostEnvironment environment) : IExceptio
 
     /// <summary>
     /// Construct extension data for error response.
-    /// Includes business details if the exception is: <see cref="BusinessRuleException"/>.
+    /// Includes the code and the business details if the exception is: <see cref="BusinessRuleException"/>.
     /// </summary>
     /// <param name="exception">The exception to get details from, if any.</param>
     /// <returns>Dictionary of key-value data related to the request and the <paramref name="exception"/>.</returns>
     protected IDictionary<string, object?> GetExtensionDataWithDetails(Exception? exception)
     {
-        var extensionData = GetExtensionData();
+        var extensionData = GetExtensionData(exception);
 
         // Try get details from BusinessRuleException
         var detailsDictionary = exception switch
         {
             BusinessRuleException businessRuleException => businessRuleException.DetailsDictionary,
-            _ => new Dictionary<string, string[]>()
+            _ => new Dictionary<string, string[]>(),
         };
 
         foreach (var (key, value) in detailsDictionary)

@@ -34,6 +34,6 @@ public class ValidationExceptionHandler(
                 errors: businessException.DetailsDictionary,
                 detail: GetExceptionDetail(exception),
                 title: ExceptionMessages.ValidationExceptionTitle,
-                extensions: GetExtensionData()));
+                extensions: GetExtensionData(businessException)));
     }
 }

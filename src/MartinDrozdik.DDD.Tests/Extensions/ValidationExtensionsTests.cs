@@ -37,7 +37,7 @@ public class ValidationExtensionsTests
         Assert.True(hasError);
         Assert.NotNull(error);
         Assert.Equal(ErrorCodes.InvalidObject, error.Code);
-        Assert.Single(error.Details);
+        Assert.Equal([new ErrorDetail("Name", "is required")], error.Details);
     }
 
     [Fact]
@@ -56,7 +56,24 @@ public class ValidationExtensionsTests
 
         Assert.Equal(ErrorCodes.InvalidObject, error.Code);
         Assert.Equal(WellKnownErrorMessages.InvariantError, error.Message);
-        Assert.Single(error.Details);
+        Assert.Equal([new ErrorDetail("Name", "is required")], error.Details);
+    }
+
+    [Fact]
+    public void GetError_maps_the_property_name_to_the_message_and_leaves_out_the_code_and_the_attempted_value()
+    {
+        var failures = new[]
+        {
+            new ValidationFailure("Email", "is not an e-mail address")
+            {
+                ErrorCode = "EMAIL",
+                AttemptedValue = "someone@example",
+            },
+        };
+
+        var error = failures.GetError();
+
+        Assert.Equal([new ErrorDetail("Email", "is not an e-mail address")], error.Details);
     }
 
     [Fact]
@@ -72,10 +89,12 @@ public class ValidationExtensionsTests
 
         Assert.Equal(ErrorCodes.InvalidObject, error.Code);
         Assert.Equal(WellKnownErrorMessages.InvariantErrors, error.Message);
-        Assert.Equal(2, error.Details.Count);
-        Assert.Multiple(
-            () => Assert.Contains(error.Details, e => e.Key == "Name"),
-            () => Assert.Contains(error.Details, e => e.Key == "Age"));
+        Assert.Equal(
+            [
+                new ErrorDetail("Name", "is required"),
+                new ErrorDetail("Age", "must be greater than 0"),
+            ],
+            error.Details);
     }
 
     [Fact]
@@ -90,8 +109,8 @@ public class ValidationExtensionsTests
 
         Assert.IsType<BusinessRuleValidationException>(exception);
         Assert.Equal(WellKnownErrorMessages.InvariantError, exception.Message);
-        Assert.Single(exception.Details);
-        Assert.Contains(exception.Details, e => e.Key == "Name");
+        Assert.Equal(ErrorCodes.InvalidObject, exception.Code);
+        Assert.Equal(new Dictionary<string, string[]> { ["Name"] = ["is required"] }, exception.DetailsDictionary);
     }
 
     [Fact]
@@ -107,6 +126,7 @@ public class ValidationExtensionsTests
 
         Assert.IsType<BusinessRuleException>(exception);
         Assert.Equal("Failure", exception.Message);
+        Assert.Equal(ErrorCodes.InvalidObject, exception.Code);
         Assert.Single(exception.Details);
         Assert.Contains(exception.Details, e => e.Key == "field" && e.Value == "invalid");
     }
@@ -124,6 +144,7 @@ public class ValidationExtensionsTests
 
         Assert.IsType<BusinessNotFoundException>(exception);
         Assert.Equal("Failure", exception.Message);
+        Assert.Equal(ErrorCodes.NotFound, exception.Code);
         Assert.Single(exception.Details);
         Assert.Contains(exception.Details, e => e.Key == "field" && e.Value == "invalid");
     }
@@ -152,8 +173,8 @@ public class ValidationExtensionsTests
         Assert.True(hasException);
         Assert.IsType<BusinessRuleValidationException>(exception);
         Assert.Equal(WellKnownErrorMessages.InvariantError, exception.Message);
-        Assert.Single(exception.Details);
-        Assert.Contains(exception.Details, e => e.Key == "Name");
+        Assert.Equal(ErrorCodes.InvalidObject, exception.Code);
+        Assert.Equal(["is required"], exception.DetailsDictionary["Name"]);
     }
 
     [Fact]
@@ -178,6 +199,7 @@ public class ValidationExtensionsTests
 
         Assert.IsType<BusinessRuleValidationException>(exception);
         Assert.Equal("Failure", exception.Message);
+        Assert.Equal(ErrorCodes.InvalidObject, exception.Code);
     }
 
     [Fact]
@@ -189,10 +211,10 @@ public class ValidationExtensionsTests
     }
 
     [Fact]
-    public async Task ValidateAndThrowBusinessAsync_should_throw_for_invalid_instance()
+    public Task ValidateAndThrowBusinessAsync_should_throw_for_invalid_instance()
     {
         var validator = new TestValidator();
-        await Assert.ThrowsAsync<BusinessRuleValidationException>(async () =>
+        return Assert.ThrowsAsync<BusinessRuleValidationException>(async () =>
             await validator.ValidateAndThrowBusinessAsync(new TestModel(), CancellationToken.None));
     }
 
