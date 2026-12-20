@@ -522,21 +522,6 @@ public class BlobSweepTests(ITestOutputHelper testOutputHelper)
                 context.SaveChanges();
             });
 
-        /// <summary>
-        /// Wraps the registered outbox.
-        /// </summary>
-        /// <param name="services">The services of the application under test.</param>
-        /// <param name="compete">What the other instance does to the blob.</param>
-        private static void Register(IServiceCollection services, Action<TestDbContext, BlobId> compete)
-        {
-            var registered = services.Single(d => d.ServiceType == typeof(IOutbox<TestDbContext>));
-            services.Remove(registered);
-            services.AddScoped<IOutbox<TestDbContext>>(provider => new CompetingOutbox(
-                (IOutbox<TestDbContext>)ActivatorUtilities.CreateInstance(provider, registered.ImplementationType!),
-                provider,
-                compete));
-        }
-
         /// <inheritdoc />
         public OutboxTicket AddOnSave<TMessage>(TestDbContext context, TMessage message)
             where TMessage : IOutboxMessage
@@ -565,5 +550,20 @@ public class BlobSweepTests(ITestOutputHelper testOutputHelper)
         /// <inheritdoc />
         public Task<OutboxTicket?> PostponeOnSaveAsync(TestDbContext context, OutboxTicket ticket, DateTimeOffset availableAt, CancellationToken cancellationToken)
             => inner.PostponeOnSaveAsync(context, ticket, availableAt, cancellationToken);
+
+        /// <summary>
+        /// Wraps the registered outbox.
+        /// </summary>
+        /// <param name="services">The services of the application under test.</param>
+        /// <param name="compete">What the other instance does to the blob.</param>
+        private static void Register(IServiceCollection services, Action<TestDbContext, BlobId> compete)
+        {
+            var registered = services.Single(d => d.ServiceType == typeof(IOutbox<TestDbContext>));
+            services.Remove(registered);
+            services.AddScoped<IOutbox<TestDbContext>>(provider => new CompetingOutbox(
+                (IOutbox<TestDbContext>)ActivatorUtilities.CreateInstance(provider, registered.ImplementationType!),
+                provider,
+                compete));
+        }
     }
 }

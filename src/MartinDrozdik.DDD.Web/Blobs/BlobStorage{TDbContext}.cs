@@ -220,32 +220,6 @@ internal sealed class BlobStorage<TDbContext>(
     }
 
     /// <summary>
-    /// Removes the content of an upload whose cleanup already ran.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Never cancelled: a caller who gives up (a client disconnect) must not leave the content behind.
-    /// </para>
-    /// <para>
-    /// A failure is logged with the key and not retried.
-    /// The caller gets an exception and does not save, and a context of its own would miss the state of the caller's scope (a tenant, the current user).
-    /// </para>
-    /// </remarks>
-    /// <param name="key">The address of the content.</param>
-    private async Task RemoveReclaimedContentAsync(BlobKey key)
-    {
-        try
-        {
-            await store.DeleteAsync(key, CancellationToken.None);
-        }
-        catch (Exception exception)
-        {
-            // Nothing points at the content any more, only this log does
-            BlobLogging.LogReclaimedContentOrphaned(logger, exception, key.Path);
-        }
-    }
-
-    /// <summary>
     /// Decides whether a request may be stored, before any of its content is written.
     /// </summary>
     /// <param name="request">What to store.</param>
@@ -291,6 +265,32 @@ internal sealed class BlobStorage<TDbContext>(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Removes the content of an upload whose cleanup already ran.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Never cancelled: a caller who gives up (a client disconnect) must not leave the content behind.
+    /// </para>
+    /// <para>
+    /// A failure is logged with the key and not retried.
+    /// The caller gets an exception and does not save, and a context of its own would miss the state of the caller's scope (a tenant, the current user).
+    /// </para>
+    /// </remarks>
+    /// <param name="key">The address of the content.</param>
+    private async Task RemoveReclaimedContentAsync(BlobKey key)
+    {
+        try
+        {
+            await store.DeleteAsync(key, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            // Nothing points at the content any more, only this log does
+            BlobLogging.LogReclaimedContentOrphaned(logger, exception, key.Path);
+        }
     }
 
     /// <summary>

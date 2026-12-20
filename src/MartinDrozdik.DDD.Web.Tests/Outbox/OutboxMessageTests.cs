@@ -130,28 +130,6 @@ public class OutboxMessageTests
         Assert.Equal(expected, free);
     }
 
-    private static OutboxMessage CreateInState(string state)
-    {
-        var message = OutboxMessage.Create("email.send.v1", "{}", s_now, state == "scheduled" ? s_now.AddMinutes(10) : null);
-        switch (state)
-        {
-            case "postponed":
-                message.Postpone(s_now.AddHours(1));
-                break;
-            case "claimed":
-                message.Claim(Guid.CreateVersion7(), s_now, TimeSpan.FromMinutes(5));
-                break;
-            case "processed":
-                message.MarkProcessed(s_now);
-                break;
-            case "failed":
-                message.MarkFailed(s_now, "Boom");
-                break;
-        }
-
-        return message;
-    }
-
     [Fact]
     public void IsReservedBy_is_false_for_a_claim_without_a_reservation()
     {
@@ -309,5 +287,27 @@ public class OutboxMessageTests
         Assert.NotEqual(processedStamp, processed.ConcurrencyStamp);
         Assert.NotEqual(retryingStamp, retrying.ConcurrencyStamp);
         Assert.NotEqual(failedStamp, failed.ConcurrencyStamp);
+    }
+
+    private static OutboxMessage CreateInState(string state)
+    {
+        var message = OutboxMessage.Create("email.send.v1", "{}", s_now, state == "scheduled" ? s_now.AddMinutes(10) : null);
+        switch (state)
+        {
+            case "postponed":
+                message.Postpone(s_now.AddHours(1));
+                break;
+            case "claimed":
+                message.Claim(Guid.CreateVersion7(), s_now, TimeSpan.FromMinutes(5));
+                break;
+            case "processed":
+                message.MarkProcessed(s_now);
+                break;
+            case "failed":
+                message.MarkFailed(s_now, "Boom");
+                break;
+        }
+
+        return message;
     }
 }

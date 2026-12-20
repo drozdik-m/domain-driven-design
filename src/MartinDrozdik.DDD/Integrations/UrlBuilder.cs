@@ -174,45 +174,6 @@ public record UrlBuilder(params IEnumerable<string> initialSegments)
     }
 
     /// <summary>
-    /// Parses an URL query section.
-    /// </summary>
-    /// <remarks>
-    /// A '+' decodes as a space, as in an HTML form. A parameter without '=' (?flag) keeps a <see langword="null"/> value.
-    /// </remarks>
-    /// <param name="query">The query to parse. May start with "?" and contain queries joined via "&amp;".</param>
-    /// <returns>List of parsed <see cref="QueryParameter"/>.</returns>
-    private static IEnumerable<QueryParameter> ParseQuery(string query)
-    {
-        if (string.IsNullOrEmpty(query))
-        {
-            yield break;
-        }
-
-        var trimmed = query.TrimStart('?');
-
-        foreach (var pair in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var idx = pair.IndexOf('=');
-
-            if (idx >= 0)
-            {
-                var name = UnescapeQueryText(pair[..idx]);
-                var value = UnescapeQueryText(pair[(idx + 1)..]);
-                yield return new QueryParameter(name, value);
-            }
-            else
-            {
-                // key without value (?flag)
-                var name = UnescapeQueryText(pair);
-                yield return new QueryParameter(name, null);
-            }
-        }
-
-        static string UnescapeQueryText(string text) =>
-            Uri.UnescapeDataString(text.Replace('+', ' '));
-    }
-
-    /// <summary>
     /// Adds more path segments to the resulting URL.
     /// </summary>
     /// <example>
@@ -434,6 +395,45 @@ public record UrlBuilder(params IEnumerable<string> initialSegments)
     public override string ToString()
     {
         return Build();
+    }
+
+    /// <summary>
+    /// Parses an URL query section.
+    /// </summary>
+    /// <remarks>
+    /// A '+' decodes as a space, as in an HTML form. A parameter without '=' (?flag) keeps a <see langword="null"/> value.
+    /// </remarks>
+    /// <param name="query">The query to parse. May start with "?" and contain queries joined via "&amp;".</param>
+    /// <returns>List of parsed <see cref="QueryParameter"/>.</returns>
+    private static IEnumerable<QueryParameter> ParseQuery(string query)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            yield break;
+        }
+
+        var trimmed = query.TrimStart('?');
+
+        foreach (var pair in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = pair.IndexOf('=');
+
+            if (idx >= 0)
+            {
+                var name = UnescapeQueryText(pair[..idx]);
+                var value = UnescapeQueryText(pair[(idx + 1)..]);
+                yield return new QueryParameter(name, value);
+            }
+            else
+            {
+                // key without value (?flag)
+                var name = UnescapeQueryText(pair);
+                yield return new QueryParameter(name, null);
+            }
+        }
+
+        static string UnescapeQueryText(string text) =>
+            Uri.UnescapeDataString(text.Replace('+', ' '));
     }
 
     /// <summary>

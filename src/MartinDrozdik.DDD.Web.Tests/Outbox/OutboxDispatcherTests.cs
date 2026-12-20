@@ -17,6 +17,12 @@ public class OutboxDispatcherTests
 {
     private static readonly JsonSerializerOptions s_serializerOptions = new(JsonSerializerDefaults.Web);
 
+    private enum OptionalKind
+    {
+        First,
+        Second,
+    }
+
     [Fact]
     public async Task A_payload_that_is_not_json_throws_an_outbox_exception()
     {
@@ -189,12 +195,6 @@ public class OutboxDispatcherTests
     private sealed record OptionalMessage(string? Note = null, int Count = 0, OptionalKind Kind = OptionalKind.First) : IOutboxMessage
     {
         public static OutboxMessageType MessageType => "dispatcher.optional.v1";
-    }
-
-    private enum OptionalKind
-    {
-        First,
-        Second,
     }
 
     private sealed class PropertyMessage : IOutboxMessage
