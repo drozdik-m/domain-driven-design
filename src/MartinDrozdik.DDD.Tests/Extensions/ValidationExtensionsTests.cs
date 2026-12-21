@@ -223,6 +223,45 @@ public class ValidationExtensionsTests
     }
 
     [Fact]
+    public void BuildConflictException_keeps_its_own_code_details_and_cause()
+    {
+        // Arrange
+        var cause = new InvalidOperationException("Saved in between.");
+
+        // Act
+        var exception = new ErrorBuilder()
+            .WithCode("InvoiceChanged")
+            .WithMessage("Someone changed the invoice.")
+            .WithDetail("Version", "stale")
+            .WithCause(cause)
+            .BuildConflictException();
+
+        // Assert
+        Assert.IsType<BusinessConflictException>(exception);
+        Assert.Equal("Someone changed the invoice.", exception.Message);
+        Assert.Equal(new ErrorCode("InvoiceChanged"), exception.Code);
+        Assert.Equal(["stale"], exception.DetailsDictionary["Version"]);
+        Assert.Same(cause, exception.InnerException);
+    }
+
+    [Fact]
+    public void ToConflictException_converts_any_code_to_a_conflict_exception()
+    {
+        // Arrange
+        var error = new ErrorBuilder()
+            .WithCode(ErrorCodes.InvalidObject)
+            .WithMessage("Failure")
+            .Build();
+
+        // Act
+        var exception = error.ToConflictException();
+
+        // Assert
+        Assert.IsType<BusinessConflictException>(exception);
+        Assert.Equal(ErrorCodes.InvalidObject, exception.Code);
+    }
+
+    [Fact]
     public void ValidateAndThrowBusiness_should_throw_for_invalid_instance()
     {
         var validator = new TestValidator();

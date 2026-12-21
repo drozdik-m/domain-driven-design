@@ -91,11 +91,7 @@ public static class ValidationExtensions
 
         if (error.Code == ErrorCodes.Conflict)
         {
-            return new BusinessConflictException(error.Message, error.Exception)
-            {
-                Code = error.Code,
-                Details = error.Details.Select(ToExceptionDetail),
-            };
+            return error.ToConflictException();
         }
 
         return new BusinessRuleException(error.Message, error.Exception)
@@ -113,6 +109,20 @@ public static class ValidationExtensions
     public static BusinessRuleValidationException ToValidationException(this Error error)
     {
         return new BusinessRuleValidationException(error.Message, error.Exception)
+        {
+            Code = error.Code,
+            Details = error.Details.Select(ToExceptionDetail),
+        };
+    }
+
+    /// <summary>
+    /// Converts an <see cref="Error"/> to a <see cref="BusinessConflictException"/>, whatever its code.
+    /// </summary>
+    /// <param name="error">The <see cref="Error"/> to convert.</param>
+    /// <returns>New <see cref="BusinessConflictException"/>.</returns>
+    public static BusinessConflictException ToConflictException(this Error error)
+    {
+        return new BusinessConflictException(error.Message, error.Exception)
         {
             Code = error.Code,
             Details = error.Details.Select(ToExceptionDetail),
@@ -157,6 +167,21 @@ public static class ValidationExtensions
     {
         var error = errorBuilder.Build();
         return error.ToValidationException();
+    }
+
+    /// <summary>
+    /// Builds a <see cref="BusinessConflictException"/>, for a request that conflicts with the current state under a code of your own.
+    /// </summary>
+    /// <remarks>
+    /// The web middleware answers it with 409 Conflict.
+    /// With <see cref="ErrorCodes.Conflict"/> as the code, <see cref="BuildBusinessException(ErrorBuilder)"/> gives the same exception.
+    /// </remarks>
+    /// <param name="errorBuilder">The source <see cref="ErrorBuilder"/>.</param>
+    /// <returns>New <see cref="BusinessConflictException"/>.</returns>
+    public static BusinessConflictException BuildConflictException(this ErrorBuilder errorBuilder)
+    {
+        var error = errorBuilder.Build();
+        return error.ToConflictException();
     }
 
     /// <summary>

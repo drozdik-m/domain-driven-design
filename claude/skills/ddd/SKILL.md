@@ -721,6 +721,34 @@ var invoice = await repository.FindAsync(id)
 
 `ErrorCodes.NotFound` and `ErrorCodes.Conflict` errors become `BusinessNotFoundException` and `BusinessConflictException` in `ToBusinessRuleException()`.
 
+`BusinessConflictException` (**409**) is for a request that clashes with the current state, such as a save based on
+an old version. Build one under your own code, so the client can tell your conflicts apart, with
+`BuildConflictException()` (or `error.ToConflictException()`, which keeps any code):
+
+```csharp
+if (expectedVersion != Version)
+{
+    throw new ErrorBuilder()
+        .WithCode("InvoiceChanged")
+        .WithMessage("Someone changed the invoice since it was loaded.")
+        .BuildConflictException();
+}
+
+// Keep your code when EF Core finds the conflict on save; uncaught, it answers 409 under the generic Conflict code
+try
+{
+    await context.SaveChangesAsync(cancellationToken);
+}
+catch (DbUpdateConcurrencyException exception)
+{
+    throw new ErrorBuilder()
+        .WithCode("InvoiceChanged")
+        .WithMessage("Someone changed the invoice since it was loaded.")
+        .WithCause(exception)
+        .BuildConflictException();
+}
+```
+
 FluentValidation integration:
 
 ```csharp

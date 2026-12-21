@@ -90,6 +90,9 @@ Converts DDD exceptions to RFC 7807 HTTP responses. Domain layer throws; middlew
 | Database cannot be reached (`RetryLimitExceededException` or an `IDatabaseUnavailableDetector` match, anywhere in the inner-exception chain) | 503 Service Unavailable + `Retry-After: 5` | `DatabaseUnavailableExceptionHandler` |
 | Anything else | 500 Internal Server Error | `GlobalExceptionHandler` |
 
+For a conflict under your own code, catch the `DbUpdateConcurrencyException` and throw
+`new ErrorBuilder()...WithCause(exception).BuildConflictException()` instead.
+
 `DbException.IsTransient` is ignored on purpose: Npgsql sets it for deadlocks and serialization failures, which are
 not an unreachable database. Register a detector that matches only your provider's connection errors:
 `builder.Services.AddDatabaseUnavailableDetector<SqlServerUnavailableDetector>()`.
