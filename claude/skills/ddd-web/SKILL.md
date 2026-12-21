@@ -83,6 +83,8 @@ Converts DDD exceptions to RFC 7807 HTTP responses. Domain layer throws; middlew
 |---|---|---|
 | `BusinessRuleValidationException` | 400 Bad Request | `BusinessRuleValidationExceptionHandler` |
 | `BusinessNotFoundException` | **404 Not Found** | `BusinessNotFoundExceptionHandler` |
+| `BusinessConflictException` | **409 Conflict** | `BusinessConflictExceptionHandler` |
+| `DbUpdateConcurrencyException` (EF Core, anywhere in the inner-exception chain) | **409 Conflict**, `code: "Conflict"`, generic message | `BusinessConflictExceptionHandler` |
 | `ValidationException` (FluentValidation) | 400 Bad Request | `ValidationExceptionHandler` |
 | `BusinessRuleException` | 500 Internal Server Error | `GlobalExceptionHandler` (no dedicated handler) |
 | Database cannot be reached (`RetryLimitExceededException` or an `IDatabaseUnavailableDetector` match, anywhere in the inner-exception chain) | 503 Service Unavailable + `Retry-After: 5` | `DatabaseUnavailableExceptionHandler` |
@@ -92,7 +94,7 @@ Converts DDD exceptions to RFC 7807 HTTP responses. Domain layer throws; middlew
 not an unreachable database. Register a detector that matches only your provider's connection errors:
 `builder.Services.AddDatabaseUnavailableDetector<SqlServerUnavailableDetector>()`.
 
-Handlers are tried in that order, so the two `BusinessRuleException` subclasses must be registered ahead of
+Handlers are tried in that order, so the `BusinessRuleException` subclasses must be registered ahead of
 the base type — `AddAppErrorHandling()` already does this.
 
 A `BusinessRuleException` with a `Code` gets a `code` member (`ExceptionHandler.CodeExtension`) in its problem

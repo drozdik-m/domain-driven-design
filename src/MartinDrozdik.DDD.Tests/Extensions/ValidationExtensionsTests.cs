@@ -150,6 +150,26 @@ public class ValidationExtensionsTests
     }
 
     [Fact]
+    public void ToBusinessRuleException_converts_a_conflict_error_to_a_conflict_exception()
+    {
+        // Arrange
+        var error = new ErrorBuilder()
+            .WithCode(ErrorCodes.Conflict)
+            .WithMessage("Failure")
+            .WithDetail("field", "stale")
+            .Build();
+
+        // Act
+        var exception = error.ToBusinessRuleException();
+
+        // Assert
+        Assert.IsType<BusinessConflictException>(exception);
+        Assert.Equal("Failure", exception.Message);
+        Assert.Equal(ErrorCodes.Conflict, exception.Code);
+        Assert.Contains(exception.Details, e => e.Key == "field" && e.Value == "stale");
+    }
+
+    [Fact]
     public void TryGetException_should_return_false_for_valid_result()
     {
         var result = new ValidationResult();

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 
 namespace MartinDrozdik.DDD.Testing.Errors;
 
@@ -22,6 +23,11 @@ public static class ErrorEndpoints
     /// The code of the <see cref="BusinessRuleValidationException"/> the business-rule-validation endpoint throws.
     /// </summary>
     public const string BusinessRuleValidationCode = "QualityTestingBusinessRuleValidation";
+
+    /// <summary>
+    /// The code of the <see cref="BusinessConflictException"/> the conflict endpoint throws.
+    /// </summary>
+    public const string BusinessConflictCode = "QualityTestingBusinessConflict";
 
     /// <summary>
     /// Gets the base path of the error endpoints. Should be unique to avoid conflicts with actual app endpoints.
@@ -48,6 +54,16 @@ public static class ErrorEndpoints
             .Produces<ProblemDetails>(StatusCodes.Status404NotFound)
             .Produces<ProblemDetails>(StatusCodes.Status500InternalServerError)
             .Produces<HttpValidationProblemDetails>(StatusCodes.Status400BadRequest);
+
+        group.MapGet("conflict-exception", GetBusinessConflict)
+            .Produces<string>(StatusCodes.Status200OK, MediaTypeNames.Application.Json)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict)
+            .Produces<ProblemDetails>(StatusCodes.Status500InternalServerError);
+
+        group.MapGet("concurrency-exception", GetConcurrencyException)
+            .Produces<string>(StatusCodes.Status200OK, MediaTypeNames.Application.Json)
+            .Produces<ProblemDetails>(StatusCodes.Status409Conflict)
+            .Produces<ProblemDetails>(StatusCodes.Status500InternalServerError);
 
         group.MapGet("business-rule-exception", GetBusinessRuleException)
             .Produces<string>(StatusCodes.Status200OK, MediaTypeNames.Application.Json)
@@ -85,6 +101,23 @@ public static class ErrorEndpoints
                 new ExceptionDetail("Error2", "This is error message 2"),
             ],
         };
+    }
+
+    private static string GetBusinessConflict()
+    {
+        throw new BusinessConflictException("Someone else got here first.")
+        {
+            Code = BusinessConflictCode,
+            Details =
+            [
+                new ExceptionDetail("Error1", "This is error message 1"),
+            ],
+        };
+    }
+
+    private static string GetConcurrencyException()
+    {
+        throw new DbUpdateConcurrencyException("The database operation was expected to affect 1 row(s), but actually affected 0 row(s).");
     }
 
     private static string GetBusinessRuleException()

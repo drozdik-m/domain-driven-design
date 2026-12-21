@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
     /// <list type="bullet">
     /// <item><see cref="BusinessRuleValidationException"/></item>
     /// <item><see cref="BusinessNotFoundException"/></item>
+    /// <item><see cref="BusinessConflictException"/> and EF Core's concurrency exception, see <see cref="BusinessConflictExceptionHandler"/></item>
     /// <item><see cref="BusinessRuleException"/></item>
     /// <item><see cref="ValidationException"/></item>
     /// <item>An unreachable database, see <see cref="DatabaseUnavailableExceptionHandler"/></item>
@@ -32,6 +33,7 @@ public static class ServiceCollectionExtensions
         return serviceCollection.AddProblemDetails()
             .AddExceptionHandler<BusinessRuleValidationExceptionHandler>()
             .AddExceptionHandler<BusinessNotFoundExceptionHandler>()
+            .AddExceptionHandler<BusinessConflictExceptionHandler>()
             .AddExceptionHandler<ValidationExceptionHandler>()
             .AddExceptionHandler<DatabaseUnavailableExceptionHandler>()
             .AddExceptionHandler<GlobalExceptionHandler>();

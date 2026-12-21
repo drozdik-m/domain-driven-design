@@ -73,12 +73,25 @@ public static class ValidationExtensions
     /// Converts an <see cref="Error"/> to a <see cref="BusinessRuleException"/>.
     /// </summary>
     /// <param name="error">The <see cref="Error"/> to convert.</param>
-    /// <returns>New <see cref="BusinessRuleException"/> or <see cref="BusinessNotFoundException"/> for <see cref="ErrorCodes.NotFound"/>.</returns>
+    /// <returns>
+    /// New <see cref="BusinessNotFoundException"/> for <see cref="ErrorCodes.NotFound"/>,
+    /// <see cref="BusinessConflictException"/> for <see cref="ErrorCodes.Conflict"/>,
+    /// otherwise <see cref="BusinessRuleException"/>.
+    /// </returns>
     public static BusinessRuleException ToBusinessRuleException(this Error error)
     {
         if (error.Code == ErrorCodes.NotFound)
         {
             return new BusinessNotFoundException(error.Message, error.Exception)
+            {
+                Code = error.Code,
+                Details = error.Details.Select(ToExceptionDetail),
+            };
+        }
+
+        if (error.Code == ErrorCodes.Conflict)
+        {
+            return new BusinessConflictException(error.Message, error.Exception)
             {
                 Code = error.Code,
                 Details = error.Details.Select(ToExceptionDetail),

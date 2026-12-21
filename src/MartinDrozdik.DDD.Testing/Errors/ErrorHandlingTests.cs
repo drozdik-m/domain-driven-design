@@ -92,6 +92,58 @@ public abstract class ErrorHandlingTests<TProgram>(TestedAppBuilder<TProgram> fa
     }
 
     /// <summary>
+    /// Asserts <see cref="BusinessConflictException"/> to test the general error handling pipeline.
+    /// </summary>
+    /// <returns><see cref="Task"/>.</returns>
+    [Fact]
+    public async Task Get_business_conflict_exception()
+    {
+        // Arrange
+        var client = _factory.CreateClient();
+
+        // Act
+        var response = await client.GetAsync(ErrorEndpoints.BasePath + "/conflict-exception", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        var problemDetails = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+        Assert.NotNull(problemDetails);
+        Assert.Multiple(
+            () => Assert.Equal("https://tools.ietf.org/html/rfc9110#section-15.5.10", problemDetails.Type),
+            () => Assert.Equal("The request conflicts with the current state of the item.", problemDetails.Title),
+            () => Assert.Equal(409, problemDetails.Status),
+            () => Assert.Equal("Someone else got here first.", problemDetails.Detail),
+            () => Assert.True(problemDetails.Extensions.ContainsKey("traceId")),
+            () => Assert.True(problemDetails.Extensions.ContainsKey("error1")),
+            () => Assert.Equal(ErrorEndpoints.BusinessConflictCode, ReadCode(problemDetails)));
+    }
+
+    /// <summary>
+    /// Asserts that EF Core's concurrency exception is answered like a <see cref="BusinessConflictException"/>.
+    /// </summary>
+    /// <returns><see cref="Task"/>.</returns>
+    [Fact]
+    public async Task Get_concurrency_exception()
+    {
+        // Arrange
+        var client = _factory.CreateClient();
+
+        // Act
+        var response = await client.GetAsync(ErrorEndpoints.BasePath + "/concurrency-exception", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        var problemDetails = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+        Assert.NotNull(problemDetails);
+        Assert.Multiple(
+            () => Assert.Equal(409, problemDetails.Status),
+            () => Assert.Equal("The item was changed or deleted since it was read. Reload it and try again.", problemDetails.Detail),
+            () => Assert.Equal(ErrorCodes.Conflict.Key, ReadCode(problemDetails)));
+    }
+
+    /// <summary>
     /// Asserts <see cref="BusinessRuleException"/> to test the general error handling pipeline.
     /// </summary>
     /// <returns><see cref="Task"/>.</returns>

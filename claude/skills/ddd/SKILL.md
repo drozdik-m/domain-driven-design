@@ -127,6 +127,7 @@ Exception → HTTP status (via `MartinDrozdik.DDD.Web`):
 | `BusinessRuleValidationException` | 400 Bad Request | User input violated a business rule |
 | `ValidationException` (FluentValidation) | 400 Bad Request | Input failed validation |
 | `BusinessNotFoundException` | **404 Not Found** | A required resource does not exist |
+| `BusinessConflictException` | **409 Conflict** | The request clashes with the current state, e.g. someone changed it first. EF Core's `DbUpdateConcurrencyException` gets the same answer |
 | `BusinessRuleException` | 500 Internal Server Error | Unexpected business state violation |
 
 ### Mediator vs direct calls
@@ -717,6 +718,8 @@ return new ErrorBuilder()
 var invoice = await repository.FindAsync(id)
     ?? throw new BusinessNotFoundException($"Invoice {id} not found.");
 ```
+
+`ErrorCodes.NotFound` and `ErrorCodes.Conflict` errors become `BusinessNotFoundException` and `BusinessConflictException` in `ToBusinessRuleException()`.
 
 FluentValidation integration:
 

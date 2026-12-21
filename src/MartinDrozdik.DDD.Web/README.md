@@ -85,6 +85,8 @@ Automatic conversion of DDD exceptions to HTTP responses:
 - `BusinessRuleValidationException` → 400 Bad Request
 - `ValidationException` (FluentValidation) → 400 Bad Request
 - `BusinessNotFoundException` → 404 Not Found
+- `BusinessConflictException` → 409 Conflict
+- `DbUpdateConcurrencyException` → 409 Conflict with `code: "Conflict"` and a generic message
 - `BusinessRuleException` → 500 Internal Server Error, via the catch-all handler rather than a dedicated one
 - Database cannot be reached → 503 Service Unavailable with `Retry-After: 5`
 - Anything else → 500 Internal Server Error
