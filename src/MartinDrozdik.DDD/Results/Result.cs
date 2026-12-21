@@ -1,4 +1,4 @@
-namespace MartinDrozdik.DDD.Results;
+﻿namespace MartinDrozdik.DDD.Results;
 
 /// <summary>
 /// Creates <see cref="Result{T, E}"/> instances.
@@ -6,7 +6,7 @@ namespace MartinDrozdik.DDD.Results;
 /// <remarks>
 /// Sourced from <see href="https://github.com/vkhorikov/CSharpFunctionalExtensions"/>.
 /// </remarks>
-public static class Result
+public static partial class Result
 {
     /// <summary>
     /// Creates a successful result with the given value.

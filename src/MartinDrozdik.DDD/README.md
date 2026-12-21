@@ -80,6 +80,43 @@ public class InvoiceNumber : ValueObject
 }
 ```
 
+#### Text Value Objects
+
+Most value objects wrap one string with a length limit and maybe a format. Derive from `TextValueObject<TSelf>`, give it `TextRules` and a constructor:
+
+```csharp
+public sealed class ProjectDescription(CheckedText<ProjectDescription> text)
+    : TextValueObject<ProjectDescription>(text), ITextValueObject<ProjectDescription>
+{
+    public const int MaxLength = 2000;
+
+    public static TextRules Rules { get; } = TextRules.For(nameof(Project.Description))
+        .Trim()
+        .Truncate(100)
+        .NotEmpty()
+        .MaxLength(MaxLength)
+        .WithCode(ProjectErrorCodes.DescriptionTooLong)
+        .WithMessage($"A description may be at most {MaxLength} characters long.");
+
+    static ProjectDescription ITextValueObject<ProjectDescription>.New(CheckedText<ProjectDescription> text) => new(text);
+}
+
+Result<ProjectDescription, Error> result = ProjectDescription.Create(input); // for user input
+ProjectDescription description = ProjectDescription.CreateOrThrow(input); // throws BusinessRuleValidationException
+```
+
+The base class gives you `Value`, `Create`, `CreateOrThrow`, `ToString` and equality. And it's **immutable**!
+
+`TextRules` runs its steps in order and stops at the first failure:
+
+| Step | What it does |
+|---|---|
+| `Trim()`, `ToLowerInvariant()`, `ToUpperInvariant()`, `Truncate(n)`, `Normalize(func)` | Changes the text. Later checks see the result. `Truncate(n)` cuts a long text instead of refusing it, without splitting a character. |
+| `NotEmpty()`, `MinLength(n)`, `MaxLength(n)` | Refuses an empty, short or long text. A null text counts as empty. |
+| `Format(TextFormat.KebabCase)` | Refuses a text in another format: `KebabCase`, `SnakeCase`, `PascalCase` or `CamelCase`. |
+| `Matches(regex)`, `Must(predicate, message)` | Refuses a text your own expression or predicate rejects. |
+| `WithCode(code)`, `WithMessage(message)` | Changes the error of the check right before it. |
+
 ### Entities
 
 Compared by identity, not value. Just implement the marker interface and you're good to go:
@@ -357,6 +394,16 @@ var label = InvoiceNumber
 ```
 
 `Map`, `MapError`, `Bind`, `Ensure`, `Tap`, `TapError` and `Match` all short-circuit on the first failure, and each has an `Async` counterpart.
+
+To report several failures at once, check every part and combine the results. `Result.Combine` takes two to six `Result<T, Error>`s and succeeds with their values as a named tuple (`First`, `Second`, ...) when all of them succeed:
+
+``` csharp
+public static Result<Address, Error> Create(string? street, string? city)
+    => Result.Combine(StreetRules.Apply(street), CityRules.Apply(city))
+        .Map(parts => new Address(parts.First, parts.Second));
+```
+
+One failure comes back unchanged, several come back as an `AggregateError`.
 
 Plenty of extension methods are provided for converting between errors, exceptions, and result types, so you can stay consistent without reinventing error plumbing every sprint.
 

@@ -1,5 +1,5 @@
 ﻿---
-description: Use when implementing DDD building blocks with MartinDrozdik.DDD — ValueObject, Entity, AggregateRoot, strongly-typed IDs, Enumerations, Specifications, error handling with ErrorBuilder/Result<T>, the CQRS Mediator with Commands, Queries, and Pipelines, outbox message contracts (IOutbox<TContext>, IOutboxMessage, IOutboxMessageHandler, OutboxMessageType), or printing a type name in a log, exception or validation message (GetReadableName).
+description: Use when implementing DDD building blocks with MartinDrozdik.DDD — ValueObject, a string value object with TextValueObject/TextRules (max length, format, custom error codes), Entity, AggregateRoot, strongly-typed IDs, Enumerations, Specifications, error handling with ErrorBuilder/Result<T>, the CQRS Mediator with Commands, Queries, and Pipelines, outbox message contracts (IOutbox<TContext>, IOutboxMessage, IOutboxMessageHandler, OutboxMessageType), or printing a type name in a log, exception or validation message (GetReadableName).
 ---
 
 You are an expert in the **MartinDrozdik.DDD** library. Generate correct, idiomatic code using its specific APIs and patterns.
@@ -20,6 +20,7 @@ If the domain model is ambiguous (unclear whether something is an Entity or Valu
 - **Prefer** a result type for expected domain failures; throw exceptions at API boundaries where middleware translates them to HTTP responses.
 - **Use** FluentValidation at system boundaries (input DTOs); use Specifications for named, reusable domain rules on domain objects.
 - **Never** send a command from inside another command handler — extract the shared work into a service both handlers call. See [Handlers never call handlers](#handlers-never-call-handlers).
+- **Never** hand-write length, emptiness or format checks for a string in the domain — use `TextRules`, or `TextValueObject<TSelf>` when the string is a concept of its own. See [TextRules](#textrules).
 - **Never** hand-write equality on a `ValueObject` subclass — the base already provides all of it. See [Value Object equality](#value-object-equality-is-already-implemented).
 - **Always** pass `IOutbox<TContext>` the **same** context instance whose `SaveChangesAsync` saves the aggregate — `outbox.AddOnSave(context, message)`, then `context.SaveChangesAsync()`. See [Same context as the aggregate](#same-context-as-the-aggregate--always-check).
 - **Use** `type.GetReadableName()` instead of `type.Name` whenever a type name ends up in a log, exception or validation message — `Name` prints ``List`1``. See [Readable type names](#readable-type-names).
@@ -94,6 +95,26 @@ Both are `readonly struct`s. `Value` throws on a failure and `Error` throws on a
 `TryGetValue` / `TryGetError`, or compose with `Map`, `MapError`, `Bind`, `Ensure`, `Tap`, `TapError` and
 `Match` (each with an `Async` counterpart for `Task`-returning continuations), which short-circuit on the
 first failure.
+
+#### Combining results
+
+`Result.Combine(first, second, ...)` takes two to six `Result<T, Error>`s, checks all of them (no short-circuit)
+and returns `Result<(T1 First, T2 Second, ...), Error>`:
+
+| Failures | Combined result |
+|---|---|
+| none | success with the values as a named tuple, in argument order |
+| one | that error, unchanged (its own code survives) |
+| several | `AggregateError`: code `ErrorCodes.InvalidObject`, message "Invariants have been violated.", `Details` = the details of every failure in order, `Errors` = the failures with their codes |
+
+Use it when the caller must see every invalid field at once (value object factories with several parts, command
+handlers creating several value objects). The front end reads one detail per field from the problem details; the
+per-failure codes survive only in `AggregateError.Errors`, in process.
+
+```csharp
+var result = Result.Combine(PersonName.Create(command.Name), Email.Create(command.Email))
+    .Map(parts => Person.Create(parts.First, parts.Second));
+```
 
 **`Result<T, Error>`** — when failure is an expected, valid business outcome; forces callers to handle both paths explicitly.
 
@@ -246,6 +267,155 @@ Behaviour worth knowing, so you never have to go read the base class:
 
 Everything that derives from `ValueObject` inherits this: `Identity<TSelf, TKey>` (and so every strongly-typed
 ID), `Enumeration`, `Error`, and `ErrorCode`.
+
+#### Text Value Object
+
+A value object that wraps one string (a name, a description, a slug) derives from `TextValueObject<TSelf>`. Do
+not hand-write the constructor checks, `Create`, `ToString` or equality for it:
+
+```csharp
+public sealed class ProjectDescription(CheckedText<ProjectDescription> text)
+    : TextValueObject<ProjectDescription>(text), ITextValueObject<ProjectDescription>
+{
+    public const int MaxLength = 2000;
+
+    public static TextRules Rules { get; } = TextRules.For(nameof(Project.Description))
+        .Trim()
+        .NotEmpty()
+        .MaxLength(MaxLength).WithCode(ProjectErrorCodes.DescriptionTooLong).WithMessage($"A description may be at most {MaxLength} characters long.");
+
+    static ProjectDescription ITextValueObject<ProjectDescription>.New(CheckedText<ProjectDescription> text) => new(text);
+}
+```
+
+- `Create(string?)` returns `Result<TSelf, Error>`; `CreateOrThrow(string?)` throws `BusinessRuleValidationException`.
+  Both apply the rules once, and `Value` holds the normalized text.
+- The constructor takes a `CheckedText<TSelf>`, never a `string`. Only `Create`, `CreateOrThrow` and `Empty` make
+  one (its constructor is `internal`), so a public primary constructor is safe: no code outside the library can
+  pass it an unchecked text. `default(CheckedText<TSelf>)` holds no text and the base constructor throws
+  `ArgumentException` for it. A private constructor works too: `private X(CheckedText<X> text) : base(text) { }`.
+- Implement `ITextValueObject<TSelf>.New` **explicitly** as `=> new(text)`. It is how the base class calls the
+  constructor (no reflection); leaving it out is a compile error. Never call `New` yourself; use `Create`.
+- `TSelf.Empty` is a cached placeholder holding `string.Empty`, built **without** the rules. Use it only to give a
+  non-nullable property a default before a real value exists (EF Core's parameterless constructor, object
+  initializers), as `public PersonName Name { get; private set; } = PersonName.Empty;`. It may break the rules
+  (`NotEmpty`), so never save or return it as a real value; replace it in the factory. It equals a valid empty
+  instance of the same type.
+- `Rules` must be a `{ get; } =` property (built once), not `=>`. What the rules can do is in [TextRules](#textrules).
+- Two text value objects of different types holding the same text are **not** equal (the type is an equality
+  component), unlike plain `ValueObject` subclasses.
+- Keep the limit in a `const` and use it for `HasMaxLength` in the EF mapping too.
+
+#### TextRules
+
+`TextRules` (namespace `MartinDrozdik.DDD.Texts`) is an immutable, fluent list of steps for one string: normalizations
+that change it and checks that refuse it. `TextValueObject` reads it from `Rules`, but it works on its own in any
+value object, entity or aggregate method that takes a string.
+
+```csharp
+using MartinDrozdik.DDD.Texts;
+
+TextRules rules = TextRules.For(nameof(Project.Code))       // the key of the error detail
+    .Trim()                                                  // normalization
+    .ToLowerInvariant()                                      // normalization
+    .NotEmpty()                                              // check, default error
+    .MaxLength(20).WithCode("ProjectCodeTooLong")            // check, own code, default message
+    .Format(TextFormat.KebabCase).WithMessage(v => $"'{v}' is not a valid project code.");
+
+Result<string, Error> result = rules.Apply(input);          // normalized text or the first error
+string code = rules.ApplyOrThrow(input);                     // throws BusinessRuleValidationException
+```
+
+| Method | Kind | Effect | Default message |
+|---|---|---|---|
+| `For(property)` | start | New empty rules; `property` keys the error detail | |
+| `WithProperty(property)` | copy | Same steps, reported under another key | |
+| `Trim()` | normalization | Removes leading and trailing white space | |
+| `ToLowerInvariant()` / `ToUpperInvariant()` | normalization | Changes the case, invariant culture | |
+| `Truncate(n)` | normalization | Cuts a text longer than `n` chars instead of refusing it, using `string.Truncate`, so it never splits a character (the result may be a little shorter); `n` must be positive | |
+| `Normalize(Func<string, string>)` | normalization | Custom change; returning `null` throws `InvalidOperationException` | |
+| `NotEmpty()` | check | Refuses `null`, empty and white space | `'P' must not be empty.` |
+| `MinLength(n)` / `MaxLength(n)` | check | Refuses fewer / more than `n` chars (`string.Length`, same unit as `nvarchar(n)`); `n` must be positive | `'P' must be at most n characters long, but it is m.` |
+| `Format(TextFormat)` | check | Refuses text in another format | `'P' must be written in kebab-case, such as 'invoice-scans'.` |
+| `Matches(Regex)` | check | Refuses text the regex does not match; anchor it with `^` and `\z` yourself | `'P' is not in the expected format.` |
+| `Must(Func<string, bool>, message)` | check | Refuses text the predicate rejects | the given message |
+| `WithCode(ErrorCode)` | error | Code of the check right before it | |
+| `WithMessage(string)` / `WithMessage(Func<string, string>)` | error | Message of the check right before it; the func gets the normalized text | |
+| `Apply(string?)` | run | `Result<string, Error>`: the normalized text or the first error | |
+| `ApplyOrThrow(string?)` | run | The normalized text, or throws the error as `BusinessRuleValidationException` | |
+
+`TextFormat` is a `StaticEnumeration` with `KebabCase` (`invoice-scans`), `SnakeCase` (`invoice_scans`),
+`PascalCase` (`InvoiceScans`) and `CamelCase` (`invoiceScans`). All accept ASCII letters and digits only. For any
+other shape use `Matches` or `Must`.
+
+How the rules behave:
+
+- **Order matters.** Steps run in the order they are added. A check sees the text as the normalizations before it
+  left it: `.Trim().MaxLength(3)` accepts `" abc "`, `.MaxLength(3).Trim()` refuses it.
+- **Fail fast.** The first failed check stops the rest, so the error has exactly one detail. Put `NotEmpty()` before
+  `Format()` so an empty text gets the empty message.
+- **Cut or refuse.** `MaxLength(n)` refuses a long text: use it for input the user must fix (a name, a code).
+  `Truncate(n)` cuts it: use it for text you only store (a title from an import, a user agent, a note). Put it after
+  `Trim()`.
+- **`null` counts as empty.** Without `NotEmpty()` or `MinLength()`, `Apply(null)` succeeds with `""`.
+- **The error shape** equals this, so the front end gets the code and the field:
+
+  ```csharp
+  new ErrorBuilder()
+      .WithCode(code)                 // WithCode(...), else ErrorCodes.InvalidObject
+      .WithMessage(message)           // WithMessage(...), else the default message
+      .WithDetail(property, message)  // property from For(...) / WithProperty(...)
+      .Build();
+  ```
+
+- **`WithCode` / `WithMessage` change only the check right before them.** Called on empty rules or right after a
+  normalization, they throw `InvalidOperationException`. Give each check its own code when the front end must tell
+  them apart.
+- **Immutable.** Every method returns a new instance, so extending shared rules never changes them. Keep shared
+  rules in a `static readonly` field and build them once, not per call.
+- Messages never contain the refused text by default, since it can be personal data. Add it with
+  `WithMessage(v => ...)` only when that is safe.
+
+Reuse the rules for the text parts of a larger value object. Check every part with `Apply` and join the results with
+`Result.Combine`, so the caller gets every invalid field in one error (see [Combining results](#combining-results)).
+Do not chain `ApplyOrThrow` per part: it throws on the first part and hides the rest.
+
+```csharp
+public sealed class Address : ValueObject
+{
+    private static readonly TextRules Line = TextRules.For("Line").Trim().NotEmpty().MaxLength(100);
+    private static readonly TextRules StreetRules = Line.WithProperty(nameof(Street));
+    private static readonly TextRules CityRules = Line.WithProperty(nameof(City));
+
+    private Address(string street, string city)
+    {
+        Street = street;
+        City = city;
+    }
+
+    public string Street { get; }
+    public string City { get; }
+
+    public static Result<Address, Error> Create(string? street, string? city)
+        => Result.Combine(StreetRules.Apply(street), CityRules.Apply(city))
+            .Map(parts => new Address(parts.First, parts.Second));
+
+    protected override IEnumerable<object?> GetEqualityComponents()
+    {
+        yield return Street;
+        yield return City;
+    }
+}
+```
+
+Pick the right tool:
+
+| You need | Use |
+|---|---|
+| A string that is a domain concept of its own (name, code, description) | `TextValueObject<TSelf>` with `Rules` |
+| A string part of a larger value object, or a plain `string` property guarded in an aggregate method | `TextRules` + `Apply` / `ApplyOrThrow` |
+| Rules across several properties of an input DTO at the system boundary | FluentValidation |
+| A named, reusable rule over a whole domain object | Specification |
 
 ### Entity
 

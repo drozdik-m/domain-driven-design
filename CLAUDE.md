@@ -56,10 +56,11 @@ MartinDrozdik.DDD.Testing  ← xUnit test helpers (depends on Web)
 
 | Namespace area | What lives there |
 |---|---|
-| `Templates` | `ValueObject`, `IDomainEntity<TIdentity>`, `IAggregateRoot<TIdentity>` base classes/interfaces |
+| `Templates` | `ValueObject`, `TextValueObject<TSelf>` (+ `ITextValueObject<TSelf>` with its static `Rules` and `New` factory, + `CheckedText<TSelf>`, the constructor argument only the library can create), `IDomainEntity<TIdentity>`, `IAggregateRoot<TIdentity>` base classes/interfaces |
+| `Texts` | `TextRules`: an immutable, fluent list of normalizations and checks for a string (`Trim`, `Truncate`, `NotEmpty`, `MaxLength`, `Format`, `Must`…, each check's error shaped by `WithCode`/`WithMessage`), reused by `TextValueObject` and by larger value objects; `TextFormat` enumeration (kebab-case, snake_case, PascalCase, camelCase) |
 | `Identities` | Strongly-typed ID wrappers: `GuidIdentity<T>`, `IntIdentity<T>`, `StringIdentity<T>` + EF Core converters |
 | `Specifications` | `ISpecification<TContext>` returning `SpecificationResult`; composable via `And`/`Or`/`Not`/`Tautology`/`Contradiction` |
-| `Errors` | `Error`, `ErrorBuilder` (fluent), `Result<T>` |
+| `Errors` | `Error`, `ErrorBuilder` (fluent), `AggregateError` (its `Details` join those of its `Errors`), `Result<T>`; `Result.Combine` (2–6 results → tuple, or one error unchanged, or an `AggregateError`) |
 | `Exceptions` | `BusinessRuleException`, `BusinessRuleValidationException`, `BusinessNotFoundException` |
 | `Enumerations` | `Enumeration` base class — object-oriented enums with behavior and properties; `ToStructEnum`/`FromStructEnum` map to and from a plain .NET `enum` for API contracts |
 | `Mediator` | `ICommand<TResponse>` + `ICommandHandler`, `IQuery<TResponse>` + `IQueryHandler`; pipeline integrators: `LoggingPipelineIntegrator`, `ValidationPipelineIntegrator` |
