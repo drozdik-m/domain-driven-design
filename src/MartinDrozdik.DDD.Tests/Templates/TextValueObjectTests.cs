@@ -62,15 +62,14 @@ public class TextValueObjectTests
     }
 
     [Fact]
-    public void The_constructor_applies_the_rules_too()
+    public void The_constructor_refuses_a_default_checked_text()
     {
         // Arrange
         // Act
-        var normalized = Slug.FromConstructor(" Invoices ");
-
         // Assert
-        Assert.Equal("invoices", normalized.Value);
-        Assert.Throws<BusinessRuleValidationException>(() => Slug.FromConstructor("far-too-long-slug"));
+        // default(CheckedText<T>) is the only checked text outside code can make, and it holds no text
+        Assert.Throws<ArgumentException>(() => Slug.FromConstructor(default));
+        Assert.Throws<ArgumentException>(() => Tag.FromConstructor(default));
     }
 
     [Fact]
@@ -101,20 +100,60 @@ public class TextValueObjectTests
     }
 
     [Fact]
-    public void Create_throws_when_the_type_has_no_constructor_taking_the_text()
+    public void Empty_holds_an_empty_text_the_rules_would_refuse()
     {
         // Arrange
         // Act
-        var exception = Assert.Throws<InvalidOperationException>(() => WithoutTextConstructor.Create("text"));
+        var empty = Slug.Empty;
 
         // Assert
-        Assert.Contains(nameof(WithoutTextConstructor), exception.Message);
+        Assert.Equal(string.Empty, empty.Value);
+        Assert.True(Slug.Create(string.Empty).IsFailure);
     }
 
+    [Fact]
+    public void Empty_is_the_same_instance_on_every_read()
+    {
+        // Arrange
+        // Act
+        var first = Slug.Empty;
+        var second = Slug.Empty;
+
+        // Assert
+        Assert.Same(first, second);
+    }
+
+    [Fact]
+    public void Empty_equals_a_valid_empty_instance_but_not_the_empty_of_another_type()
+    {
+        // Arrange
+        var created = Note.CreateOrThrow(null);
+
+        // Act
+        // Assert
+        Assert.Equal(Note.Empty, created);
+        Assert.NotEqual<ValueObject>(Note.Empty, Tag.Empty);
+    }
+
+    [Fact]
+    public void Create_and_CreateOrThrow_apply_the_rules_once_each()
+    {
+        // Arrange
+        Counted.Applications = 0;
+
+        // Act
+        Counted.Create("text");
+        Counted.CreateOrThrow("text");
+
+        // Assert
+        Assert.Equal(2, Counted.Applications);
+    }
+
+    // The private constructor form
     private sealed class Slug : TextValueObject<Slug>, ITextValueObject<Slug>
     {
-        private Slug(string value)
-            : base(value)
+        private Slug(CheckedText<Slug> text)
+            : base(text)
         {
         }
 
@@ -125,26 +164,38 @@ public class TextValueObjectTests
             .MaxLength(15).WithCode("SlugTooLong").WithMessage("A slug may be at most 15 characters long.")
             .Format(TextFormat.KebabCase);
 
-        public static Slug FromConstructor(string value) => new(value);
+        public static Slug FromConstructor(CheckedText<Slug> text) => new(text);
+
+        static Slug ITextValueObject<Slug>.New(CheckedText<Slug> text) => new(text);
     }
 
-    private sealed class Tag : TextValueObject<Tag>, ITextValueObject<Tag>
+    // The primary constructor form, public because nobody outside the library can make a checked text
+    private sealed class Tag(CheckedText<Tag> text) : TextValueObject<Tag>(text), ITextValueObject<Tag>
     {
-        private Tag(string value)
-            : base(value)
-        {
-        }
-
         public static TextRules Rules { get; } = TextRules.For(nameof(Tag)).NotEmpty();
+
+        public static Tag FromConstructor(CheckedText<Tag> text) => new(text);
+
+        static Tag ITextValueObject<Tag>.New(CheckedText<Tag> text) => new(text);
     }
 
-    private sealed class WithoutTextConstructor : TextValueObject<WithoutTextConstructor>, ITextValueObject<WithoutTextConstructor>
+    private sealed class Note(CheckedText<Note> text) : TextValueObject<Note>(text), ITextValueObject<Note>
     {
-        public WithoutTextConstructor(int value)
-            : base(value.ToString(System.Globalization.CultureInfo.InvariantCulture))
-        {
-        }
+        public static TextRules Rules { get; } = TextRules.For(nameof(Note)).Trim();
 
-        public static TextRules Rules { get; } = TextRules.For(nameof(WithoutTextConstructor));
+        static Note ITextValueObject<Note>.New(CheckedText<Note> text) => new(text);
+    }
+
+    private sealed class Counted(CheckedText<Counted> text) : TextValueObject<Counted>(text), ITextValueObject<Counted>
+    {
+        public static int Applications { get; set; }
+
+        public static TextRules Rules { get; } = TextRules.For(nameof(Counted)).Normalize(value =>
+        {
+            Applications++;
+            return value;
+        });
+
+        static Counted ITextValueObject<Counted>.New(CheckedText<Counted> text) => new(text);
     }
 }
