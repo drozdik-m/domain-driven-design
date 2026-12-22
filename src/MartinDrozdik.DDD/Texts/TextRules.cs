@@ -1,10 +1,10 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using MartinDrozdik.DDD.Errors;
 using MartinDrozdik.DDD.Errors.WellKnown;
 using MartinDrozdik.DDD.Exceptions;
 using MartinDrozdik.DDD.Extensions;
 using MartinDrozdik.DDD.Results;
+using MartinDrozdik.DDD.Rules;
 
 namespace MartinDrozdik.DDD.Texts;
 
@@ -28,51 +28,36 @@ namespace MartinDrozdik.DDD.Texts;
 /// </example>
 public sealed class TextRules
 {
-    private readonly ImmutableArray<ITextStep> _steps;
+    private readonly RuleSteps<string> _steps;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextRules"/> class.
     /// </summary>
-    /// <param name="property">The key of the error detail.</param>
     /// <param name="steps">The normalizations and checks, in order.</param>
-    private TextRules(string property, ImmutableArray<ITextStep> steps)
+    private TextRules(RuleSteps<string> steps)
     {
-        Property = property;
         _steps = steps;
     }
-
-    /// <summary>
-    /// One step of the rules.
-    /// </summary>
-    private interface ITextStep;
 
     /// <summary>
     /// Gets the name of the property the text is meant for.
     /// Key for <see cref="ErrorDetail"/>.
     /// </summary>
-    public string Property { get; }
+    public string Property => _steps.Property;
 
     /// <summary>
     /// Starts empty rules for a property.
     /// </summary>
     /// <param name="property">The name of the property the text is meant for, such as <c>nameof(Project.Description)</c>.</param>
     /// <returns>Rules that accept any text.</returns>
-    public static TextRules For(string property)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(property);
-        return new TextRules(property, []);
-    }
+    public static TextRules For(string property) => new(new RuleSteps<string>(property));
 
     /// <summary>
     /// Copies the rules for another property.
     /// </summary>
     /// <param name="property">The name of the property the text is meant for.</param>
     /// <returns>The same rules reporting errors under <paramref name="property"/>.</returns>
-    public TextRules WithProperty(string property)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(property);
-        return new TextRules(property, _steps);
-    }
+    public TextRules WithProperty(string property) => new(_steps.WithProperty(property));
 
     /// <summary>
     /// Removes leading and trailing white space.
@@ -205,11 +190,7 @@ public sealed class TextRules
     /// <param name="code">The code of the error the check reports.</param>
     /// <returns>The rules with the check changed.</returns>
     /// <exception cref="InvalidOperationException">The last thing added is not a check.</exception>
-    public TextRules WithCode(ErrorCode code)
-    {
-        ArgumentNullException.ThrowIfNull(code);
-        return ChangeLastCheck(check => check with { Code = code }, nameof(WithCode));
-    }
+    public TextRules WithCode(ErrorCode code) => new(_steps.WithCode(code));
 
     /// <summary>
     /// Sets the message of the check added last.
@@ -221,7 +202,7 @@ public sealed class TextRules
     public TextRules WithMessage(string message)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        return ChangeLastCheck(check => check with { Message = _ => message }, nameof(WithMessage));
+        return WithMessage(_ => message);
     }
 
     /// <summary>
@@ -231,11 +212,7 @@ public sealed class TextRules
     /// <param name="message">Takes the refused text, after the normalizations before the check, and returns the message.</param>
     /// <returns>The rules with the check changed.</returns>
     /// <exception cref="InvalidOperationException">The last thing added is not a check.</exception>
-    public TextRules WithMessage(Func<string, string> message)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        return ChangeLastCheck(check => check with { Message = message }, nameof(WithMessage));
-    }
+    public TextRules WithMessage(Func<string, string> message) => new(_steps.WithMessage(message));
 
     /// <summary>
     /// Runs the normalizations and checks over a text, in the order they were added.
@@ -243,25 +220,7 @@ public sealed class TextRules
     /// <param name="value">The text to apply the rules to. A null text counts as empty.</param>
     /// <returns>The normalized text, or the <see cref="Error"/> of the first failed check.</returns>
     /// <exception cref="InvalidOperationException">A normalization returned null.</exception>
-    public Result<string, Error> Apply(string? value)
-    {
-        var text = value ?? string.Empty;
-        foreach (var step in _steps)
-        {
-            switch (step)
-            {
-                case Normalization normalization:
-                    text = normalization.Normalize(text)
-                        ?? throw new InvalidOperationException($"A normalization of the rules for '{Property}' returned null.");
-                    break;
-
-                case Check check when !check.IsValid(text):
-                    return ToError(check, text);
-            }
-        }
-
-        return text;
-    }
+    public Result<string, Error> Apply(string? value) => _steps.Apply(value ?? string.Empty);
 
     /// <summary>
     /// Runs the normalizations and checks over a text and throws when a check fails.
@@ -281,59 +240,8 @@ public sealed class TextRules
         return result.Value;
     }
 
-    /// <summary>
-    /// Builds the error a failed check reports.
-    /// </summary>
-    /// <param name="check">The check that failed.</param>
-    /// <param name="text">The text the check refused.</param>
-    /// <returns>The <see cref="Error"/>.</returns>
-    private Error ToError(Check check, string text)
-    {
-        var message = check.Message?.Invoke(text) ?? check.DefaultMessage(Property, text);
-        return new ErrorBuilder()
-            .WithCode(check.Code ?? ErrorCodes.InvalidObject)
-            .WithMessage(message)
-            .WithDetail(Property, message)
-            .Build();
-    }
-
-    private TextRules AddNormalization(Func<string, string> normalize)
-        => new(Property, _steps.Add(new Normalization(normalize)));
+    private TextRules AddNormalization(Func<string, string> normalize) => new(_steps.AddNormalization(normalize));
 
     private TextRules AddCheck(Func<string, bool> isValid, Func<string, string, string> defaultMessage)
-        => new(Property, _steps.Add(new Check(isValid, defaultMessage)));
-
-    private TextRules ChangeLastCheck(Func<Check, Check> change, string method)
-    {
-        if (_steps.IsEmpty || _steps[^1] is not Check check)
-        {
-            throw new InvalidOperationException($"{method}() changes the check added right before it, such as {nameof(MaxLength)}(), but the rules for '{Property}' do not end with a check.");
-        }
-
-        return new TextRules(Property, _steps.SetItem(_steps.Length - 1, change(check)));
-    }
-
-    /// <summary>
-    /// A step that changes the text.
-    /// </summary>
-    /// <param name="Normalize">Takes the text and returns its normalized form.</param>
-    private sealed record Normalization(Func<string, string> Normalize) : ITextStep;
-
-    /// <summary>
-    /// A step that may refuse the text.
-    /// </summary>
-    /// <param name="IsValid">Takes the text and returns true when it passes.</param>
-    /// <param name="DefaultMessage">Takes the property and the text and returns the message used when <see cref="Message"/> is null.</param>
-    private sealed record Check(Func<string, bool> IsValid, Func<string, string, string> DefaultMessage) : ITextStep
-    {
-        /// <summary>
-        /// Gets the code of the error, or null for <see cref="ErrorCodes.InvalidObject"/>.
-        /// </summary>
-        public ErrorCode? Code { get; init; }
-
-        /// <summary>
-        /// Gets the custom message built from the text, or null for <see cref="DefaultMessage"/>.
-        /// </summary>
-        public Func<string, string>? Message { get; init; }
-    }
+        => new(_steps.AddCheck(isValid, defaultMessage));
 }

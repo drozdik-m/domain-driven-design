@@ -56,8 +56,9 @@ MartinDrozdik.DDD.Testing  ← xUnit test helpers (depends on Web)
 
 | Namespace area | What lives there |
 |---|---|
-| `Templates` | `ValueObject`, `TextValueObject<TSelf>` (+ `ITextValueObject<TSelf>` with its static `Rules` and `New` factory, + `CheckedText<TSelf>`, the constructor argument only the library can create), `IDomainEntity<TIdentity>`, `IAggregateRoot<TIdentity>` base classes/interfaces |
+| `Templates` | `ValueObject`, `TextValueObject<TSelf>` (+ `ITextValueObject<TSelf>` with its static `Rules` and `New` factory, + `CheckedText<TSelf>`, the constructor argument only the library can create), `NumberValueObject<TSelf, TNumber>` (the same shape for one number: `INumberValueObject`, `CheckedNumber`; ordered by `<`/`>`/`IComparable`, no arithmetic), `IDomainEntity<TIdentity>`, `IAggregateRoot<TIdentity>` base classes/interfaces |
 | `Texts` | `TextRules`: an immutable, fluent list of normalizations and checks for a string (`Trim`, `Truncate`, `NotEmpty`, `MaxLength`, `Format`, `Must`…, each check's error shaped by `WithCode`/`WithMessage`), reused by `TextValueObject` and by larger value objects; `TextFormat` enumeration (kebab-case, snake_case, PascalCase, camelCase) |
+| `Numbers` | `NumberRules<TNumber>`: the counterpart of `TextRules` for any `INumber<TNumber>` (`Clamp`, `Min`, `Max`, `Between`, `Positive`, `Must`…; `Round`/`MaxDecimals` are extensions for floating-point types and `decimal`); always refuses NaN. Both rule types run on the internal `Rules/RuleSteps<T>` |
 | `Identities` | Strongly-typed ID wrappers: `GuidIdentity<T>`, `IntIdentity<T>`, `StringIdentity<T>` + EF Core converters |
 | `Specifications` | `ISpecification<TContext>` returning `SpecificationResult`; composable via `And`/`Or`/`Not`/`Tautology`/`Contradiction` |
 | `Errors` | `Error`, `ErrorBuilder` (fluent), `AggregateError` (its `Details` join those of its `Errors`), `Result<T>`; `Result.Combine` (2–6 results → tuple, or one error unchanged, or an `AggregateError`) |

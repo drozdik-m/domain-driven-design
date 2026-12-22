@@ -1,5 +1,5 @@
 ﻿---
-description: Use when implementing DDD building blocks with MartinDrozdik.DDD — ValueObject, a string value object with TextValueObject/TextRules (max length, format, custom error codes), Entity, AggregateRoot, strongly-typed IDs, Enumerations, Specifications, error handling with ErrorBuilder/Result<T>, the CQRS Mediator with Commands, Queries, and Pipelines, outbox message contracts (IOutbox<TContext>, IOutboxMessage, IOutboxMessageHandler, OutboxMessageType), or printing a type name in a log, exception or validation message (GetReadableName).
+description: Use when implementing DDD building blocks with MartinDrozdik.DDD — ValueObject, a string value object with TextValueObject/TextRules (max length, format, custom error codes), a number value object with NumberValueObject/NumberRules (min, max, range, rounding), Entity, AggregateRoot, strongly-typed IDs, Enumerations, Specifications, error handling with ErrorBuilder/Result<T>, the CQRS Mediator with Commands, Queries, and Pipelines, outbox message contracts (IOutbox<TContext>, IOutboxMessage, IOutboxMessageHandler, OutboxMessageType), or printing a type name in a log, exception or validation message (GetReadableName).
 ---
 
 You are an expert in the **MartinDrozdik.DDD** library. Generate correct, idiomatic code using its specific APIs and patterns.
@@ -21,6 +21,7 @@ If the domain model is ambiguous (unclear whether something is an Entity or Valu
 - **Use** FluentValidation at system boundaries (input DTOs); use Specifications for named, reusable domain rules on domain objects.
 - **Never** send a command from inside another command handler — extract the shared work into a service both handlers call. See [Handlers never call handlers](#handlers-never-call-handlers).
 - **Never** hand-write length, emptiness or format checks for a string in the domain — use `TextRules`, or `TextValueObject<TSelf>` when the string is a concept of its own. See [TextRules](#textrules).
+- **Never** hand-write range, sign or precision checks for a number in the domain — use `NumberRules<TNumber>`, or `NumberValueObject<TSelf, TNumber>` when the number is a concept of its own. See [Number Value Object](#number-value-object).
 - **Never** hand-write equality on a `ValueObject` subclass — the base already provides all of it. See [Value Object equality](#value-object-equality-is-already-implemented).
 - **Always** pass `IOutbox<TContext>` the **same** context instance whose `SaveChangesAsync` saves the aggregate — `outbox.AddOnSave(context, message)`, then `context.SaveChangesAsync()`. See [Same context as the aggregate](#same-context-as-the-aggregate--always-check).
 - **Use** `type.GetReadableName()` instead of `type.Name` whenever a type name ends up in a log, exception or validation message — `Name` prints ``List`1``. See [Readable type names](#readable-type-names).
@@ -409,12 +410,66 @@ public sealed class Address : ValueObject
 }
 ```
 
+#### Number Value Object
+
+A value object that wraps one number (a price, a quantity, a percentage) derives from
+`NumberValueObject<TSelf, TNumber>`, where `TNumber` is any struct implementing `INumber<TNumber>` (`int`, `long`,
+`decimal`, `double`…). It has the same shape as [TextValueObject](#text-value-object):
+
+```csharp
+using MartinDrozdik.DDD.Numbers;
+
+public sealed class Price(CheckedNumber<Price, decimal> number)
+    : NumberValueObject<Price, decimal>(number), INumberValueObject<Price, decimal>
+{
+    public static NumberRules<decimal> Rules { get; } = NumberRules<decimal>.For(nameof(Product.Price))
+        .Round(2, MidpointRounding.AwayFromZero)
+        .Positive()
+        .Max(1_000_000).WithCode(ProductErrorCodes.PriceTooHigh);
+
+    static Price INumberValueObject<Price, decimal>.New(CheckedNumber<Price, decimal> number) => new(number);
+}
+```
+
+`Create`, `CreateOrThrow`, the `CheckedNumber` constructor argument, the explicit `New` and the `{ get; } =` rules
+work as they do for text. The differences:
+
+- `Create` takes a `TNumber`, not a `TNumber?`. The caller decides what a missing number means.
+- `TSelf.Empty` holds **zero**, built without the rules. It equals a real zero of the same type, so never use it to
+  detect a missing value.
+- Instances of the same type are ordered: `<`, `<=`, `>`, `>=`, `CompareTo`, `Order()`. A `null` is lower than any
+  instance. Ordering two different types does not compile.
+- There is no arithmetic, because the result may break the rules: `Price.Create(a.Value + b.Value)`.
+- `ToString()` uses the invariant culture. Format `Value` for text shown to a user.
+
+`NumberRules<TNumber>` works on its own too, and shares `WithProperty`, `WithCode`, `WithMessage`, `Apply`,
+`ApplyOrThrow`, the ordering of steps, the fail-fast behaviour and the error shape with [TextRules](#textrules):
+
+| Method | Kind | Effect | Default message |
+|---|---|---|---|
+| `Clamp(min, max)` | normalization | Moves a number outside the range to its nearest end | |
+| `Round(n, MidpointRounding)` | normalization | Rounds to `n` decimal places; only for `IFloatingPoint` types (`decimal`, `double`, `float`…) | |
+| `Normalize(Func<TNumber, TNumber>)` | normalization | Custom change | |
+| `Min(n)` / `Max(n)` | check | Refuses lower / higher numbers; `n` passes | `'P' must be at least n.` |
+| `Between(min, max)` | check | Refuses numbers outside the range; both ends pass | `'P' must be between min and max.` |
+| `GreaterThan(n)` / `LessThan(n)` | check | Like `Min` / `Max`, but `n` fails too | `'P' must be greater than n.` |
+| `Positive()` | check | Refuses zero and negative numbers | `'P' must be greater than 0.` |
+| `NotNegative()` | check | Refuses negative numbers | `'P' must not be negative.` |
+| `NotZero()` | check | Refuses zero | `'P' must not be zero.` |
+| `MaxDecimals(n)` | check | Refuses more than `n` decimal places, ignoring trailing zeros; `IFloatingPoint` types only, prefer `decimal` | `'P' must have at most n decimal places.` |
+| `Must(Func<TNumber, bool>, message)` | check | Refuses a number the predicate rejects | the given message |
+
+NaN fails with `'P' must be a number.` even without any checks. An infinity passes unless a limit refuses it. A NaN
+limit, `min > max` or more decimal places than the type can round to throw while the rules are built.
+
 Pick the right tool:
 
 | You need | Use |
 |---|---|
 | A string that is a domain concept of its own (name, code, description) | `TextValueObject<TSelf>` with `Rules` |
 | A string part of a larger value object, or a plain `string` property guarded in an aggregate method | `TextRules` + `Apply` / `ApplyOrThrow` |
+| A number that is a domain concept of its own (price, quantity, percentage) | `NumberValueObject<TSelf, TNumber>` with `Rules` |
+| A number part of a larger value object, or a plain number property guarded in an aggregate method | `NumberRules<TNumber>` + `Apply` / `ApplyOrThrow` |
 | Rules across several properties of an input DTO at the system boundary | FluentValidation |
 | A named, reusable rule over a whole domain object | Specification |
 

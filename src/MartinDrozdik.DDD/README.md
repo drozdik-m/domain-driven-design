@@ -117,6 +117,38 @@ The base class gives you `Value`, `Create`, `CreateOrThrow`, `ToString` and equa
 | `Matches(regex)`, `Must(predicate, message)` | Refuses a text your own expression or predicate rejects. |
 | `WithCode(code)`, `WithMessage(message)` | Changes the error of the check right before it. |
 
+#### Number Value Objects
+
+`NumberValueObject<TSelf, TNumber>` does the same for one number of any .NET number type, such as `int`, `long`, `decimal` or `double`:
+
+```csharp
+public sealed class Price(CheckedNumber<Price, decimal> number)
+    : NumberValueObject<Price, decimal>(number), INumberValueObject<Price, decimal>
+{
+    public static NumberRules<decimal> Rules { get; } = NumberRules<decimal>.For(nameof(Product.Price))
+        .Round(2, MidpointRounding.AwayFromZero)
+        .Positive()
+        .Max(1_000_000)
+        .WithCode(ProductErrorCodes.PriceTooHigh);
+
+    static Price INumberValueObject<Price, decimal>.New(CheckedNumber<Price, decimal> number) => new(number);
+}
+
+Result<Price, Error> result = Price.Create(input); // for user input
+Price price = Price.CreateOrThrow(input); // throws BusinessRuleValidationException
+bool isCheaper = price < otherPrice; // sorting works too
+```
+
+| Step | What it does |
+|---|---|
+| `Clamp(min, max)`, `Normalize(func)` | Changes the number. Later checks see the result. `Clamp` moves a number outside the range to its nearest end. |
+| `Min(n)`, `Max(n)`, `Between(min, max)` | Refuses a number outside the limits. The limits themselves pass. |
+| `GreaterThan(n)`, `LessThan(n)` | Refuses a number outside the limit, and the limit itself. |
+| `Positive()`, `NotNegative()`, `NotZero()` | `Positive()` refuses zero, `NotNegative()` accepts it. |
+| `Round(n, mode)`, `MaxDecimals(n)` | Rounds the extra decimal places away, or refuses them. Only for types with decimal places. |
+| `Must(predicate, message)` | Refuses a number your own predicate rejects. |
+| `WithCode(code)`, `WithMessage(message)` | Changes the error of the check right before it. |
+
 ### Entities
 
 Compared by identity, not value. Just implement the marker interface and you're good to go:
